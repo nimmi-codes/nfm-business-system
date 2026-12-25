@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import CustomerForm from '../../components/CustomerForm.jsx';
-import { Loaded } from '../../components/States.jsx';
+import Icon from '../../components/Icon.jsx';
+import Modal from '../../components/Modal.jsx';
+import { PageHeader } from '../../components/Page.jsx';
+import { Loaded, NoResults } from '../../components/States.jsx';
 import Table from '../../components/Table.jsx';
 import useLoad from '../../components/useLoad.js';
 
@@ -16,52 +19,72 @@ export default function Customers() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Customers</h1>
-        {!adding && (
+      <PageHeader
+        chip="Management"
+        title={
+          <>
+            Your <em>customers</em>
+          </>
+        }
+        actions={
           <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
             Add Customer
           </button>
-        )}
-      </div>
+        }
+      />
 
-      {adding && (
-        <CustomerForm onCancel={() => setAdding(false)} onSaved={(c) => navigate(`/admin/customers/${c._id}`)} />
-      )}
+      <Modal open={adding} title="New customer" onClose={() => setAdding(false)}>
+        <CustomerForm
+          onCancel={() => setAdding(false)}
+          onSaved={(c) => {
+            setAdding(false);
+            navigate(`/admin/customers/${c._id}`);
+          }}
+        />
+      </Modal>
 
       <Loaded load={customers}>
-        {(data) => (
-          <>
-            {data.length > 0 && (
-              <input
-                className="search"
-                type="search"
-                placeholder="Search customers"
-                aria-label="Search customers"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            )}
-            <Table
-              empty={data.length ? 'No customers match' : 'No customers yet'}
-              rows={data.filter(matches)}
-              onRowClick={(c) => navigate(`/admin/customers/${c._id}`)}
-              columns={[
-                {
-                  label: 'Name',
-                  render: (c) => (
-                    <Link to={`/admin/customers/${c._id}`} onClick={(e) => e.stopPropagation()}>
-                      {c.name}
-                    </Link>
-                  ),
-                },
-                { label: 'Contact person', render: (c) => c.contactPerson || '—' },
-                { label: 'Phone', render: (c) => c.phone || '—' },
-                { label: 'Address', render: (c) => c.address || '—' },
-              ]}
-            />
-          </>
-        )}
+        {(data) => {
+          const found = data.filter(matches);
+          return (
+            <>
+              {data.length > 0 && (
+                <div className="glass searchbar" role="search">
+                  <Icon name="search" />
+                  <input
+                    type="search"
+                    placeholder="Search customers"
+                    aria-label="Search customers"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+              )}
+              {data.length > 0 && !found.length ? (
+                <NoResults onClear={() => setSearch('')}>No customers match</NoResults>
+              ) : (
+                <Table
+                  empty="No customers yet"
+                  rows={found}
+                  onRowClick={(c) => navigate(`/admin/customers/${c._id}`)}
+                  columns={[
+                    {
+                      label: 'Name',
+                      render: (c) => (
+                        <Link to={`/admin/customers/${c._id}`} onClick={(e) => e.stopPropagation()}>
+                          {c.name}
+                        </Link>
+                      ),
+                    },
+                    { label: 'Contact person', render: (c) => c.contactPerson || '—' },
+                    { label: 'Phone', render: (c) => c.phone || '—' },
+                    { label: 'Address', render: (c) => c.address || '—' },
+                  ]}
+                />
+              )}
+            </>
+          );
+        }}
       </Loaded>
     </>
   );

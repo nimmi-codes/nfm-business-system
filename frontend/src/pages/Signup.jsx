@@ -1,19 +1,27 @@
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { Field, FormCard, useForm } from '../components/Form.jsx';
+import AuthShell from '../components/AuthShell.jsx';
+import { Field, FormBody, useForm } from '../components/Form.jsx';
 
 export default function Signup() {
   const { signIn } = useAuth();
   const form = useForm({ name: '', email: '', password: '', ownerCode: '' });
 
   return (
-    <div className="auth">
-      <Link className="brand" to="/">
-        NFM
-      </Link>
-      <FormCard
-        title="Sign up"
+    <AuthShell
+      title={
+        <>
+          Sign <em>up</em>
+        </>
+      }
+      below={
+        <>
+          Already have an account? <Link to="/login">Sign in</Link>
+        </>
+      }
+    >
+      <FormBody
         form={form}
         saveLabel="Sign up"
         onSubmit={async (values) => signIn(await api('/auth/signup', { method: 'POST', body: values }))}
@@ -28,16 +36,14 @@ export default function Signup() {
           {...form.bind('password')}
         />
         <Field
+          className="field-small"
           label="Owner code (optional)"
           type="password"
           autoComplete="off"
           hint="Staff: leave this empty"
           {...form.bind('ownerCode')}
         />
-      </FormCard>
-      <p>
-        Already have an account? <Link to="/login">Sign in</Link>
-      </p>
-    </div>
+      </FormBody>
+    </AuthShell>
   );
 }

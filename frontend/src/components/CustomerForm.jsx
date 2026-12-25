@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { Field, FormCard, useForm } from './Form.jsx';
+import { Field, FormBody, useForm } from './Form.jsx';
 import { useToast } from './Toast.jsx';
 
 export default function CustomerForm({ customer, onSaved, onCancel }) {
@@ -12,8 +12,7 @@ export default function CustomerForm({ customer, onSaved, onCancel }) {
   });
 
   return (
-    <FormCard
-      title={customer ? 'Edit customer' : 'New customer'}
+    <FormBody
       form={form}
       saveLabel="Save Customer"
       onCancel={onCancel}
@@ -30,6 +29,6 @@ export default function CustomerForm({ customer, onSaved, onCancel }) {
       <Field label="Contact person" {...form.bind('contactPerson')} />
       <Field label="Phone" type="tel" {...form.bind('phone')} />
       <Field label="Address" {...form.bind('address')} />
-    </FormCard>
+    </FormBody>
   );
 }

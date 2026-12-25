@@ -1,10 +1,12 @@
+import { motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { CONTACT } from '../contact.js';
+import Icon from '../components/Icon.jsx';
+import { Footer, TopNav } from '../components/Layout.jsx';
 
 const SERVICES = [
-  ['Repair', 'We find the fault and fix kitchen equipment, chillers and AC units.'],
-  ['Installation', 'We set up new equipment safely and check that it works well.'],
-  ['Service', 'Regular servicing that keeps your equipment running and avoids breakdowns.'],
+  ['repair', 'Repair', 'We find the fault and fix kitchen equipment, chillers and AC units.'],
+  ['install', 'Installation', 'We set up new equipment safely and check that it works well.'],
+  ['service', 'Service', 'Regular servicing that keeps your equipment running and avoids breakdowns.'],
 ];
 
 const STEPS = [
@@ -15,58 +17,67 @@ const STEPS = [
 ];
 
 export default function Landing() {
+  const reduced = useReducedMotion();
+  // Each card comes in a moment after the one before it.
+  const rise = (order) => ({
+    initial: reduced ? false : { opacity: 0, y: 24 },
+    animate: { opacity: 1, y: 0 },
+    transition: { delay: 0.15 + order * 0.1, duration: 0.4 },
+  });
+
   return (
-    <div className="landing">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <span className="brand">NFM</span>
-          <Link className="btn btn-small" to="/login">
-            Sign In / Sign up
-          </Link>
-        </div>
-      </header>
+    <div className="shell">
+      <TopNav>
+        <Link className="btn btn-small btn-primary" to="/login">
+          Sign In / Sign up
+        </Link>
+      </TopNav>
 
-      <section className="hero">
-        <h1>Keeping commercial kitchens cool and running</h1>
-        <p>Kitchen equipment, chillers and AC units for hotels and hospitals.</p>
-      </section>
+      <main className="page">
+        <section className="hero">
+          <p className="chip">NFM Commercial Kitchen Equipment Expert</p>
+          <h1>
+            Keeping commercial kitchens <em>cool</em> and running
+          </h1>
+          <p>Kitchen equipment, chillers and AC units for hotels and hospitals.</p>
+        </section>
 
-      <section className="page">
-        <h2>What we do</h2>
-        <div className="cards">
-          {SERVICES.map(([title, text]) => (
-            <article className="card" key={title}>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </article>
-          ))}
-        </div>
+        <section>
+          <h2>
+            What we <em>do</em>
+          </h2>
+          <div className="cards">
+            {SERVICES.map(([icon, title, text], i) => (
+              <motion.article key={title} {...rise(i)}>
+                <div className="glass card service">
+                  <Icon name={icon} />
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              </motion.article>
+            ))}
+          </div>
+        </section>
 
-        <h2>How it works</h2>
-        <ol className="cards steps">
-          {STEPS.map(([title, text]) => (
-            <li className="card" key={title}>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+        <section>
+          <h2>
+            How it <em>works</em>
+          </h2>
+          <ol className="cards steps">
+            {STEPS.map(([title, text], i) => (
+              <motion.li key={title} {...rise(3 + i)}>
+                <div className="glass card">
+                  <span className="step-number">{i + 1}</span>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              </motion.li>
+            ))}
+          </ol>
+        </section>
+      </main>
 
-      <footer>
-        <strong>NFM</strong>
-        <p>{CONTACT.address}</p>
-        {CONTACT.phone && (
-          <p>
-            Phone: <a href={`tel:${CONTACT.phone}`}>{CONTACT.phone}</a>
-          </p>
-        )}
-        {CONTACT.email && (
-          <p>
-            Email: <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
-          </p>
-        )}
-      </footer>
+      <Footer full />
     </div>
   );
 }

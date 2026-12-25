@@ -3,8 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth.jsx';
 import CustomerForm from '../../components/CustomerForm.jsx';
 import JobTable from '../../components/JobTable.jsx';
+import Modal from '../../components/Modal.jsx';
+import { PageHeader, Section } from '../../components/Page.jsx';
 import { Loaded } from '../../components/States.jsx';
-import Table from '../../components/Table.jsx';
+import Timeline from '../../components/Timeline.jsx';
 import useDelete from '../../components/useDelete.js';
 import useLoad from '../../components/useLoad.js';
 import { rupees, showDate } from '../../format.js';
@@ -21,28 +23,31 @@ export default function CustomerPage() {
     <Loaded load={load}>
       {({ customer, jobs, payments }) => (
         <>
-          <p>
+          <p className="back">
             <Link to="/admin/customers">← All customers</Link>
           </p>
-          <div className="page-head">
-            <h1>{customer.name}</h1>
-            <span className="row-actions">
-              <button type="button" className="btn" onClick={() => setEditing(true)}>
-                Edit
-              </button>
-              {user.role === 'owner' && (
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  onClick={() => remove(`/customers/${id}`, () => navigate('/admin/customers'))}
-                >
-                  Delete
+          <PageHeader
+            chip="Customer"
+            title={customer.name}
+            actions={
+              <>
+                <button type="button" className="btn" onClick={() => setEditing(true)}>
+                  Edit
                 </button>
-              )}
-            </span>
-          </div>
+                {user.role === 'owner' && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => remove(`/customers/${id}`, () => navigate('/admin/customers'))}
+                  >
+                    Delete
+                  </button>
+                )}
+              </>
+            }
+          />
 
-          {editing && (
+          <Modal open={editing} title="Edit customer" onClose={() => setEditing(false)}>
             <CustomerForm
               customer={customer}
               onCancel={() => setEditing(false)}
@@ -51,9 +56,9 @@ export default function CustomerPage() {
                 load.reload();
               }}
             />
-          )}
+          </Modal>
 
-          <div className="card">
+          <div className="glass glass-dark card">
             <dl className="details">
               <dt>Contact person</dt>
               <dd>{customer.contactPerson || '—'}</dd>
@@ -64,31 +69,31 @@ export default function CustomerPage() {
             </dl>
           </div>
 
-          <h2>Jobs</h2>
-          <JobTable jobs={jobs} empty="No jobs yet" showCustomer={false} />
+          <Section title="Jobs">
+            <JobTable jobs={jobs} empty="No jobs yet" showCustomer={false} />
+          </Section>
 
-          <h2>Payment history</h2>
-          <Table
-            empty="No payments yet"
-            rows={payments}
-            columns={[
-              { label: 'Date', render: (p) => showDate(p.date) },
-              { label: 'Type', render: (p) => p.category },
-              {
-                label: 'Job',
-                render: (p) =>
-                  p.jobId ? (
-                    <Link to={`/admin/jobs/${p.jobId._id}`}>
-                      {[p.jobId.type, p.jobId.details].filter(Boolean).join(' – ')}
-                    </Link>
-                  ) : (
-                    '—'
-                  ),
-              },
-              { label: 'Note', render: (p) => p.note || '—' },
-              { label: 'Amount', num: true, render: (p) => rupees(p.amountCents) },
-            ]}
-          />
+          <Section title="Payment history">
+            <Timeline
+              empty="No payments yet"
+              items={payments.map((p) => ({
+                key: p._id,
+                date: showDate(p.date),
+                title: p.category,
+                detail: (
+                  <>
+                    {p.jobId && (
+                      <Link to={`/admin/jobs/${p.jobId._id}`}>
+                        {[p.jobId.type, p.jobId.details].filter(Boolean).join(' – ')}
+                      </Link>
+                    )}
+                    {p.note && ` ${p.note}`}
+                  </>
+                ),
+                value: rupees(p.amountCents),
+              }))}
+            />
+          </Section>
         </>
       )}
     </Loaded>

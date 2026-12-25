@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
-import EntryForm from '../../components/EntryForm.jsx';
+import Badge from '../../components/Badge.jsx';
+import EntryForm, { entryTitle } from '../../components/EntryForm.jsx';
 import EntryTable from '../../components/EntryTable.jsx';
-import { Field, FormCard, useForm } from '../../components/Form.jsx';
+import { Field, FormBody, useForm } from '../../components/Form.jsx';
 import JobForm, { JOB_STATUSES } from '../../components/JobForm.jsx';
-import { Status } from '../../components/JobTable.jsx';
+import Modal from '../../components/Modal.jsx';
+import { PageHeader, Progress, Section, StatCard } from '../../components/Page.jsx';
 import { Loaded } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import useDelete from '../../components/useDelete.js';
@@ -17,8 +19,7 @@ import { balanceText, rupees, showDate, today, toNumber } from '../../format.js'
 function FinishForm({ job, onSaved, onCancel }) {
   const form = useForm({ finishDate: today(), hoursSpent: job.hoursSpent ?? '' });
   return (
-    <FormCard
-      title="Finish this job"
+    <FormBody
       form={form}
       saveLabel="Save"
       onCancel={onCancel}
@@ -32,7 +33,7 @@ function FinishForm({ job, onSaved, onCancel }) {
     >
       <Field label="Finish date" type="date" {...form.bind('finishDate')} />
       <Field label="Hours spent" inputMode="decimal" {...form.bind('hoursSpent')} />
-    </FormCard>
+    </FormBody>
   );
 }
 
@@ -45,9 +46,11 @@ export default function JobPage() {
   const remove = useDelete();
   // What is open: null, 'edit', 'finish', or { kind, entry }
   const [open, setOpen] = useState(null);
+  const close = () => setOpen(null);
+  const entryOpen = open?.kind ? open : null;
 
   const done = (message) => {
-    setOpen(null);
+    close();
     if (message) toast(message);
     load.reload();
   };
@@ -66,48 +69,64 @@ export default function JobPage() {
     <Loaded load={load}>
       {({ job, entries }) => (
         <>
-          <p>
+          <p className="back">
             <Link to="/admin/jobs">← All jobs</Link>
           </p>
-          <div className="page-head">
-            <h1>{[job.type, job.details].filter(Boolean).join(' – ')}</h1>
-            <span className="row-actions">
-              <button type="button" className="btn" onClick={() => setOpen('edit')}>
-                Edit
-              </button>
-              {user.role === 'owner' && (
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  onClick={() => remove(`/jobs/${id}`, () => navigate('/admin/jobs'))}
-                >
-                  Delete
+          <PageHeader
+            chip="Job"
+            title={[job.type, job.details].filter(Boolean).join(' – ')}
+            actions={
+              <>
+                <button type="button" className="btn" onClick={() => setOpen('edit')}>
+                  Edit
                 </button>
-              )}
-            </span>
-          </div>
+                {user.role === 'owner' && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => remove(`/jobs/${id}`, () => navigate('/admin/jobs'))}
+                  >
+                    Delete
+                  </button>
+                )}
+              </>
+            }
+          />
 
-          {open === 'edit' && <JobForm job={job} onCancel={() => setOpen(null)} onSaved={() => done('Job saved')} />}
-          {open === 'finish' && (
-            <FinishForm job={job} onCancel={() => setOpen(null)} onSaved={() => done('Status updated')} />
-          )}
+          <Modal open={open === 'edit'} title="Edit job" full onClose={close}>
+            <JobForm job={job} onCancel={close} onSaved={() => done('Job saved')} />
+          </Modal>
+          <Modal open={open === 'finish'} title="Finish this job" onClose={close}>
+            <FinishForm job={job} onCancel={close} onSaved={() => done('Status updated')} />
+          </Modal>
+          <Modal open={Boolean(entryOpen)} title={entryTitle(entryOpen)} onClose={close}>
+            {entryOpen && (
+              <EntryForm
+                kind={entryOpen.kind}
+                entry={entryOpen.entry}
+                fixedJobId={id}
+                onCancel={close}
+                onSaved={() => done()}
+              />
+            )}
+          </Modal>
 
           <div className="stats">
-            {[
-              ['Price', rupees(job.priceCents)],
-              ['Received', rupees(job.receivedCents)],
-              ['Balance', balanceText(job.balanceCents)],
-              ['Spent', rupees(job.spentCents)],
-              ['Profit so far', rupees(job.profitCents)],
-            ].map(([label, value]) => (
-              <div className="card stat" key={label}>
-                <span>{label}</span>
-                <strong>{value}</strong>
-              </div>
-            ))}
+            <StatCard label="Price" value={rupees(job.priceCents)} />
+            <StatCard label="Received" value={rupees(job.receivedCents)} />
+            <StatCard label="Balance" value={balanceText(job.balanceCents)} />
+            <StatCard label="Spent" value={rupees(job.spentCents)} />
+            <StatCard
+              label="Profit so far"
+              value={rupees(job.profitCents)}
+              tone={job.profitCents < 0 ? 'bad' : 'good'}
+            />
           </div>
+          {job.priceCents > 0 && (
+            <Progress label="Money received" value={job.receivedCents} max={job.priceCents} />
+          )}
 
-          <div className="card">
+          <div className="glass glass-dark card">
             <dl className="details">
               <dt>Customer</dt>
               <dd>
@@ -115,7 +134,7 @@ export default function JobPage() {
               </dd>
               <dt>Status</dt>
               <dd>
-                <Status value={job.status} />
+                <Badge value={job.status} />
               </dd>
               <dt>Staff</dt>
               <dd>{job.staffIds.map((s) => s.name).join(', ') || '—'}</dd>
@@ -133,6 +152,7 @@ export default function JobPage() {
               <dd>{showDate(job.warrantyUntil)}</dd>
             </dl>
             <Field
+              className="field-narrow"
               label="Change status"
               as="select"
               options={JOB_STATUSES}
@@ -141,33 +161,26 @@ export default function JobPage() {
             />
           </div>
 
-          <div className="page-head">
-            <h2>Income and expenses</h2>
-            <span className="row-actions">
-              <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: 'income' })}>
-                Add Income
-              </button>
-              <button type="button" className="btn" onClick={() => setOpen({ kind: 'expense' })}>
-                Add Expense
-              </button>
-            </span>
-          </div>
-          {open?.kind && (
-            <EntryForm
-              key={open.entry?._id ?? open.kind}
-              kind={open.kind}
-              entry={open.entry}
-              fixedJobId={id}
-              onCancel={() => setOpen(null)}
-              onSaved={() => done()}
+          <Section
+            title="Income and expenses"
+            actions={
+              <>
+                <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: 'income' })}>
+                  Add Income
+                </button>
+                <button type="button" className="btn" onClick={() => setOpen({ kind: 'expense' })}>
+                  Add Expense
+                </button>
+              </>
+            }
+          >
+            <EntryTable
+              entries={entries}
+              empty="No income or expenses yet"
+              onEdit={(entry) => setOpen({ kind: entry.kind, entry })}
+              onChanged={load.reload}
             />
-          )}
-          <EntryTable
-            entries={entries}
-            empty="No income or expenses yet"
-            onEdit={(entry) => setOpen({ kind: entry.kind, entry })}
-            onChanged={load.reload}
-          />
+          </Section>
         </>
       )}
     </Loaded>

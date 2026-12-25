@@ -4,7 +4,7 @@ import { jobLabel } from './EntryForm.jsx';
 import Table from './Table.jsx';
 import useDelete from './useDelete.js';
 
-export default function EntryTable({ entries, empty, showJob = false, onEdit, onChanged }) {
+export default function EntryTable({ entries, empty, showJob = false, showKind = true, onEdit, onChanged }) {
   const { user } = useAuth();
   const remove = useDelete();
 
@@ -14,7 +14,7 @@ export default function EntryTable({ entries, empty, showJob = false, onEdit, on
       rows={entries}
       columns={[
         { label: 'Date', render: (e) => showDate(e.date) },
-        { label: 'In or out', render: (e) => (e.kind === 'income' ? 'Income' : 'Expense') },
+        ...(showKind ? [{ label: 'In or out', render: (e) => (e.kind === 'income' ? 'Income' : 'Expense') }] : []),
         { label: 'Type', render: (e) => e.category },
         ...(showJob ? [{ label: 'Job', render: (e) => (e.jobId ? jobLabel(e.jobId) : '—') }] : []),
         { label: 'Note', render: (e) => e.note || '—' },

@@ -1,10 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { balanceText, rupees } from '../format.js';
+import Badge from './Badge.jsx';
 import Table from './Table.jsx';
-
-export const Status = ({ value }) => (
-  <span className={`badge badge-${value.toLowerCase().replace(' ', '-')}`}>{value}</span>
-);
 
 export default function JobTable({ jobs, empty, showCustomer = true }) {
   const navigate = useNavigate();
@@ -23,7 +20,7 @@ export default function JobTable({ jobs, empty, showCustomer = true }) {
           ),
         },
         ...(showCustomer ? [{ label: 'Customer', render: (j) => j.customerId?.name ?? '—' }] : []),
-        { label: 'Status', render: (j) => <Status value={j.status} /> },
+        { label: 'Status', render: (j) => <Badge value={j.status} /> },
         { label: 'Price', num: true, render: (j) => rupees(j.priceCents) },
         { label: 'Balance', num: true, render: (j) => balanceText(j.balanceCents) },
       ]}

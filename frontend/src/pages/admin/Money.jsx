@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import EntryForm from '../../components/EntryForm.jsx';
+import EntryForm, { entryTitle } from '../../components/EntryForm.jsx';
 import EntryTable from '../../components/EntryTable.jsx';
 import { Field } from '../../components/Form.jsx';
+import Modal from '../../components/Modal.jsx';
+import { PageHeader, Section, StatCard } from '../../components/Page.jsx';
 import { Loaded } from '../../components/States.jsx';
 import useLoad from '../../components/useLoad.js';
 import { rupees, showDate, today } from '../../format.js';
@@ -15,10 +17,11 @@ export default function Money() {
   const [month, setMonth] = useState(thisMonth);
   const [open, setOpen] = useState(null); // { kind, entry }
   const load = useLoad(`/money?month=${month}`);
+  const close = () => setOpen(null);
 
   // After saving, show the month of the saved record.
   const saved = ({ date }) => {
-    setOpen(null);
+    close();
     const savedMonth = date.slice(0, 7);
     setPicked(savedMonth);
     if (savedMonth === month) load.reload();
@@ -27,85 +30,87 @@ export default function Money() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Money</h1>
-        <span className="row-actions">
-          <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: 'income' })}>
-            Add Income
-          </button>
-          <button type="button" className="btn" onClick={() => setOpen({ kind: 'expense' })}>
-            Add Expense
-          </button>
-        </span>
-      </div>
+      <PageHeader
+        chip="Management"
+        title={
+          <>
+            Money in and <em>out</em>
+          </>
+        }
+        actions={
+          <>
+            <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: 'income' })}>
+              Add Income
+            </button>
+            <button type="button" className="btn" onClick={() => setOpen({ kind: 'expense' })}>
+              Add Expense
+            </button>
+          </>
+        }
+      />
 
-      {open && (
-        <EntryForm
-          key={open.entry?._id ?? open.kind}
-          kind={open.kind}
-          entry={open.entry}
-          onCancel={() => setOpen(null)}
-          onSaved={saved}
-        />
-      )}
+      <Modal open={Boolean(open)} title={entryTitle(open)} onClose={close}>
+        {open && <EntryForm kind={open.kind} entry={open.entry} onCancel={close} onSaved={saved} />}
+      </Modal>
 
       <form
-        className="month-picker"
+        className="glass searchbar month-picker"
         onSubmit={(e) => {
           e.preventDefault();
           if (picked) setMonth(picked);
         }}
       >
         <Field label="Month" type="month" value={picked} onChange={(e) => setPicked(e.target.value)} />
-        <button className="btn">Show Month</button>
+        <button className="btn btn-primary btn-small">Show Month</button>
       </form>
 
       <Loaded load={load}>
-        {(data) => (
-          <>
-            <h2>{monthName(data.month)}</h2>
-            <div className="stats">
-              <div className="card stat">
-                <span>Money in (income)</span>
-                <strong>{rupees(data.incomeCents)}</strong>
-              </div>
-              <div className="card stat">
-                <span>Money out (expenses)</span>
-                <strong>{rupees(data.expenseCents)}</strong>
-              </div>
-              <div className={`card stat ${data.profitCents < 0 ? 'bad' : 'good'}`}>
-                <span>{data.profitCents < 0 ? 'Loss' : 'Profit'}</span>
-                <strong>{rupees(Math.abs(data.profitCents))}</strong>
-              </div>
-            </div>
-
-            {data.biggestExpenses.length > 0 && (
-              <div className="card">
-                <h3>Biggest expenses</h3>
-                <ol className="biggest">
-                  {data.biggestExpenses.map((e) => (
-                    <li key={e._id}>
-                      <span>
-                        {e.category}
-                        {e.note && ` – ${e.note}`} <small>{showDate(e.date)}</small>
-                      </span>
-                      <strong>{rupees(e.amountCents)}</strong>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-
-            <h2>All records</h2>
+        {(data) => {
+          const table = (kind, empty) => (
             <EntryTable
-              entries={data.entries}
-              empty="No income or expenses in this month"
+              entries={data.entries.filter((e) => e.kind === kind)}
+              empty={empty}
               showJob
+              showKind={false}
               onEdit={(entry) => setOpen({ kind: entry.kind, entry })}
               onChanged={load.reload}
             />
-          </>
-        )}
+          );
+          return (
+            <>
+              <h2>{monthName(data.month)}</h2>
+              <div className="stats">
+                <StatCard label="Money in (income)" value={rupees(data.incomeCents)} />
+                <StatCard label="Money out (expenses)" value={rupees(data.expenseCents)} />
+                <StatCard
+                  label={data.profitCents < 0 ? 'Loss' : 'Profit'}
+                  value={rupees(Math.abs(data.profitCents))}
+                  tone={data.profitCents < 0 ? 'bad' : 'good'}
+                />
+              </div>
+
+              {data.biggestExpenses.length > 0 && (
+                <div className="glass glass-dark card">
+                  <h3>Biggest expenses</h3>
+                  <ol className="biggest">
+                    {data.biggestExpenses.map((e) => (
+                      <li key={e._id}>
+                        <span>
+                          {e.category}
+                          {e.note && ` – ${e.note}`} <small>{showDate(e.date)}</small>
+                        </span>
+                        <strong>{rupees(e.amountCents)}</strong>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              <Section title="Income">{table('income', 'No income in this month')}</Section>
+              <Section title="Expenses">{table('expense', 'No expenses in this month')}</Section>
+            </>
+          );
+        }}
       </Loaded>
     </>
   );

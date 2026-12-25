@@ -37,11 +37,11 @@ export function useForm(initial) {
   return { values, errors, message, busy, set, bind, submit };
 }
 
-export function Field({ label, error, as = 'input', options, placeholder, hint, ...props }) {
+export function Field({ label, error, as = 'input', options, placeholder, hint, className = '', ...props }) {
   const id = useId();
   const Control = as;
   return (
-    <div className={`field${error ? ' has-error' : ''}`}>
+    <div className={`field ${className}${error ? ' has-error' : ''}`}>
       <label htmlFor={id}>{label}</label>
       {as === 'select' ? (
         <select id={id} aria-invalid={Boolean(error)} {...props}>
@@ -64,11 +64,15 @@ export function Field({ label, error, as = 'input', options, placeholder, hint, 
   );
 }
 
-export function FormCard({ title, form, onSubmit, onCancel, saveLabel, children }) {
+// The title comes from the glass card or modal around the form.
+export function FormBody({ form, onSubmit, onCancel, saveLabel, children }) {
   return (
-    <form className="card form" onSubmit={form.submit(onSubmit)} noValidate>
-      <h2>{title}</h2>
-      {form.message && <div className="alert alert-error">{form.message}</div>}
+    <form className="form" onSubmit={form.submit(onSubmit)} noValidate>
+      {form.message && (
+        <div className="alert alert-error" role="alert">
+          {form.message}
+        </div>
+      )}
       <div className="grid">{children}</div>
       <div className="actions">
         <button className="btn btn-primary" disabled={form.busy}>

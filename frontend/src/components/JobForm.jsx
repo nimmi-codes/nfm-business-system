@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { fromCents, toCents, toNumber, today } from '../format.js';
-import { Field, FormCard, useForm } from './Form.jsx';
+import { Field, FormBody, useForm } from './Form.jsx';
 import { Loaded } from './States.jsx';
 import useLoad from './useLoad.js';
 
@@ -50,8 +50,7 @@ function Fields({ job, customers, staff, onSaved, onCancel }) {
     );
 
   return (
-    <FormCard
-      title={job ? 'Edit job' : 'New job'}
+    <FormBody
       form={form}
       saveLabel="Save Job"
       onSubmit={save}
@@ -84,7 +83,7 @@ function Fields({ job, customers, staff, onSaved, onCancel }) {
         ))}
         {errors.staffIds && <p className="field-error">{errors.staffIds}</p>}
       </fieldset>
-    </FormCard>
+    </FormBody>
   );
 }
 

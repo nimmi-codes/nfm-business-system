@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
-import { Field, FormCard, useForm } from '../../components/Form.jsx';
+import Badge from '../../components/Badge.jsx';
+import { useConfirm } from '../../components/Confirm.jsx';
+import { Field, FormBody, useForm } from '../../components/Form.jsx';
+import Modal from '../../components/Modal.jsx';
+import { PageHeader, Section } from '../../components/Page.jsx';
 import { Loaded } from '../../components/States.jsx';
 import Table from '../../components/Table.jsx';
 import { useToast } from '../../components/Toast.jsx';
@@ -17,8 +21,7 @@ function ApproveForm({ account, freeStaff, onDone, onCancel }) {
   const isNew = form.values.staffId === NEW;
 
   return (
-    <FormCard
-      title={`Approve ${account.name} (${account.email})`}
+    <FormBody
       form={form}
       saveLabel="Approve"
       onCancel={onCancel}
@@ -44,15 +47,14 @@ function ApproveForm({ account, freeStaff, onDone, onCancel }) {
           <Field label="Start date" type="date" {...form.bind('startDate')} />
         </>
       )}
-    </FormCard>
+    </FormBody>
   );
 }
 
 function StaffForm({ onDone, onCancel }) {
   const form = useForm({ name: '', phone: '', startDate: today() });
   return (
-    <FormCard
-      title="New staff record"
+    <FormBody
       form={form}
       saveLabel="Save Staff"
       onCancel={onCancel}
@@ -64,7 +66,7 @@ function StaffForm({ onDone, onCancel }) {
       <Field label="Name" {...form.bind('name')} />
       <Field label="Phone" type="tel" {...form.bind('phone')} />
       <Field label="Start date" type="date" {...form.bind('startDate')} />
-    </FormCard>
+    </FormBody>
   );
 }
 
@@ -75,6 +77,7 @@ export default function Logins() {
   const [addingStaff, setAddingStaff] = useState(false);
   const toast = useToast();
   const remove = useDelete();
+  const ask = useConfirm();
 
   const reload = () => {
     users.reload();
@@ -89,7 +92,8 @@ export default function Logins() {
 
   const changeRole = async (account) => {
     const role = account.role === 'staff' ? 'office_staff' : 'staff';
-    if (!window.confirm(`Make ${account.name} ${ROLE_NAMES[role].toLowerCase()}?`)) return;
+    const message = `Make ${account.name} ${ROLE_NAMES[role].toLowerCase()}?`;
+    if (!(await ask({ message, yes: 'Change Role' }))) return;
     try {
       await api(`/users/${account.id}/role`, { method: 'PATCH', body: { role } });
       done('Role changed');
@@ -100,21 +104,33 @@ export default function Logins() {
 
   return (
     <>
-      <h1>Logins</h1>
+      <PageHeader
+        chip="Owner only"
+        title={
+          <>
+            Who can <em>sign in</em>
+          </>
+        }
+      />
       <Loaded load={users}>
         {(accounts) => (
           <Loaded load={staff}>
             {(staffList) => (
               <>
-                {approving && (
-                  <ApproveForm
-                    key={approving.id}
-                    account={approving}
-                    freeStaff={staffList.filter((s) => !accounts.some((a) => a.staffId === s._id))}
-                    onDone={done}
-                    onCancel={() => setApproving(null)}
-                  />
-                )}
+                <Modal
+                  open={Boolean(approving)}
+                  title={approving ? `Approve ${approving.name} (${approving.email})` : ''}
+                  onClose={() => setApproving(null)}
+                >
+                  {approving && (
+                    <ApproveForm
+                      account={approving}
+                      freeStaff={staffList.filter((s) => !accounts.some((a) => a.staffId === s._id))}
+                      onDone={done}
+                      onCancel={() => setApproving(null)}
+                    />
+                  )}
+                </Modal>
                 <Table
                   empty="No accounts yet"
                   rowKey="id"
@@ -122,7 +138,10 @@ export default function Logins() {
                   columns={[
                     { label: 'Name', render: (a) => a.name },
                     { label: 'Email', render: (a) => a.email },
-                    { label: 'Role', render: (a) => (a.approved ? ROLE_NAMES[a.role] : 'Waiting for approval') },
+                    {
+                      label: 'Role',
+                      render: (a) => <Badge value={a.approved ? ROLE_NAMES[a.role] : 'Waiting for approval'} />,
+                    },
                     { label: 'Staff record', render: (a) => a.staffName ?? '—' },
                     {
                       label: 'Change',
@@ -153,24 +172,27 @@ export default function Logins() {
                   ]}
                 />
 
-                <div className="page-head">
-                  <h2>Staff records</h2>
-                  {!addingStaff && (
+                <Section
+                  title="Staff records"
+                  actions={
                     <button type="button" className="btn" onClick={() => setAddingStaff(true)}>
                       Add Staff
                     </button>
-                  )}
-                </div>
-                {addingStaff && <StaffForm onDone={done} onCancel={() => setAddingStaff(false)} />}
-                <Table
-                  empty="No staff yet"
-                  rows={staffList}
-                  columns={[
-                    { label: 'Name', render: (s) => s.name },
-                    { label: 'Phone', render: (s) => s.phone || '—' },
-                    { label: 'Start date', render: (s) => showDate(s.startDate) },
-                  ]}
-                />
+                  }
+                >
+                  <Modal open={addingStaff} title="New staff record" onClose={() => setAddingStaff(false)}>
+                    <StaffForm onDone={done} onCancel={() => setAddingStaff(false)} />
+                  </Modal>
+                  <Table
+                    empty="No staff yet"
+                    rows={staffList}
+                    columns={[
+                      { label: 'Name', render: (s) => s.name },
+                      { label: 'Phone', render: (s) => s.phone || '—' },
+                      { label: 'Start date', render: (s) => showDate(s.startDate) },
+                    ]}
+                  />
+                </Section>
               </>
             )}
           </Loaded>

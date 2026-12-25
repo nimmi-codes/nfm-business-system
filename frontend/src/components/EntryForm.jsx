@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { fromCents, toCents, today } from '../format.js';
-import { Field, FormCard, useForm } from './Form.jsx';
+import { Field, FormBody, useForm } from './Form.jsx';
 import { useToast } from './Toast.jsx';
 import useLoad from './useLoad.js';
 import { ErrorBox } from './States.jsx';
@@ -12,6 +12,9 @@ const CATEGORIES = {
 
 export const jobLabel = (job) =>
   [job.customerId?.name, job.type, job.details].filter(Boolean).join(' – ');
+
+export const entryTitle = (open) =>
+  open ? `${open.entry ? 'Edit' : 'Add'} ${open.kind}` : '';
 
 // The form for Add Income, Add Expense and Edit.
 export default function EntryForm({ kind, entry, fixedJobId, onSaved, onCancel }) {
@@ -44,8 +47,7 @@ export default function EntryForm({ kind, entry, fixedJobId, onSaved, onCancel }
   if (jobs.error) return <ErrorBox message={jobs.error} onRetry={jobs.reload} />;
 
   return (
-    <FormCard
-      title={`${entry ? 'Edit' : 'Add'} ${name.toLowerCase()}`}
+    <FormBody
       form={form}
       saveLabel={`Save ${name}`}
       onSubmit={save}
@@ -71,6 +73,6 @@ export default function EntryForm({ kind, entry, fixedJobId, onSaved, onCancel }
         {...form.bind('jobId')}
       />
       <Field label="Note" {...form.bind('note')} />
-    </FormCard>
+    </FormBody>
   );
 }
