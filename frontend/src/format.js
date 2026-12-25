@@ -1,0 +1,43 @@
+export function rupees(cents) {
+  if (cents === null || cents === undefined) return '—';
+  const sign = cents < 0 ? '- ' : '';
+  const abs = Math.abs(cents);
+  return `${sign}Rs. ${Math.floor(abs / 100).toLocaleString('en-LK')}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+// "1,250.50" -> 125050 cents, without decimal rounding mistakes.
+// Empty gives null. Something that is not an amount is sent as text so the server shows the error.
+export function toCents(text) {
+  const clean = String(text).replace(/[,\s]/g, '');
+  if (!clean) return null;
+  const match = clean.match(/^(\d{1,11})(?:\.(\d{1,2}))?$/);
+  if (!match) return clean;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+export const fromCents = (cents) =>
+  cents === null || cents === undefined ? '' : (cents / 100).toFixed(2).replace(/\.00$/, '');
+
+export const toNumber = (text) => {
+  if (String(text).trim() === '') return null;
+  return Number.isFinite(Number(text)) ? Number(text) : text;
+};
+
+export const showDate = (value) =>
+  value
+    ? new Date(`${value}T00:00:00Z`).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
+    : '—';
+
+export const today = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date());
+
+export function balanceText(cents) {
+  if (cents === null) return 'No price yet';
+  if (cents < 0) return `Paid ${rupees(-cents)} extra`;
+  return rupees(cents);
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+backend/.env
+frontend/.env
+*.log
+# Old Excel records must never be committed
+*.xlsx
+*.xls
+*.csv
