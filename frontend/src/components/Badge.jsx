@@ -8,7 +8,6 @@ const TONES = {
   'Ready to start work': 'blue',
   'Work in progress': 'blue',
   'Balance waiting': 'amber',
-  Completed: 'green',
   'In Progress': 'amber',
   Finished: 'green',
   Cancelled: 'red',

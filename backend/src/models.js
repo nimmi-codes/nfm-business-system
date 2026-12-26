@@ -59,6 +59,7 @@ const workDaySchema = new Schema({
 const jobSchema = new Schema(
   {
     workDays: [workDaySchema],
+    payLock: Date, // only set while a balance payment is being saved
     taskNo: { type: Number },
     taskDate: { type: String, default: null }, // YYYY-MM-DD
     road: {

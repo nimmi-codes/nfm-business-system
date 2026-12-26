@@ -5,6 +5,9 @@ export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
+// The last lists shown, so a tab opens at once while it refreshes.
+export const lastSeen = new Map();
+
 export async function api(path, { method = 'GET', body } = {}) {
   const token = getToken();
   let res;
@@ -23,6 +26,8 @@ export async function api(path, { method = 'GET', body } = {}) {
     });
   }
 
+  // After any change, old lists could be wrong, so forget them.
+  if (method !== 'GET') lastSeen.clear();
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

@@ -9,7 +9,7 @@ import Table from '../../components/Table.jsx';
 import useLoad from '../../components/useLoad.js';
 
 export default function Customers() {
-  const customers = useLoad('/customers');
+  const customers = useLoad('/customers', { keep: true });
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState('');
   const navigate = useNavigate();

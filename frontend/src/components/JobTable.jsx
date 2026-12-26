@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { balanceText, rupees, showDate } from '../format.js';
+import { balanceText, days, rupees, showDate } from '../format.js';
 import Badge from './Badge.jsx';
 import Table from './Table.jsx';
 
@@ -24,7 +24,22 @@ export default function JobTable({ jobs, empty, showCustomer = true }) {
         ...(showCustomer ? [{ label: 'Customer', render: (j) => j.customerId?.name ?? '—' }] : []),
         { label: 'Current step', render: (j) => <Badge value={j.currentStep} /> },
         { label: 'Price', num: true, render: (j) => rupees(j.priceCents) },
-        { label: 'Balance', num: true, render: (j) => balanceText(j.balanceCents) },
+        {
+          label: 'Balance',
+          num: true,
+          render: (j) => (
+            <span>
+              {balanceText(j.balanceCents)}
+              {j.waitingDays !== null && j.balanceCents > 0 && (
+                <small className="waiting">waiting {days(j.waitingDays)}</small>
+              )}
+            </span>
+          ),
+        },
+        // Shown on the customer's page.
+        ...(showCustomer
+          ? []
+          : [{ label: 'Days to pay', num: true, render: (j) => (j.daysToPay === null ? '—' : days(j.daysToPay)) }]),
       ]}
     />
   );

@@ -48,3 +48,7 @@ export function duration(minutes) {
   const m = minutes % 60;
   return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ');
 }
+
+export const taskCodeOf = (job) => job.taskCode ?? (job.taskNo ? `T-${String(job.taskNo).padStart(4, '0')}` : '—');
+
+export const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;

@@ -16,7 +16,7 @@ import WorkDays, { DayForm, isMissingTime, totalMinutes, workerNames } from '../
 import { useToast } from '../../components/Toast.jsx';
 import useDelete from '../../components/useDelete.js';
 import useLoad from '../../components/useLoad.js';
-import { balanceText, duration, rupees, showDate, toCents, today } from '../../format.js';
+import { balanceText, days, duration, rupees, showDate, toCents, today } from '../../format.js';
 
 const MARKED = {
   quotation: 'Quotation marked as sent',
@@ -46,6 +46,33 @@ function AdvanceForm({ jobId, onSaved, onCancel }) {
       }}
     >
       <Field label="Amount (Rs.)" inputMode="decimal" hint={`Date: ${showDate(today())}`} {...form.bind('amount')} />
+    </FormBody>
+  );
+}
+
+function BalanceForm({ job, onSaved, onCancel }) {
+  const form = useForm({ amount: '' });
+  return (
+    <FormBody
+      form={form}
+      saveLabel="Save Payment"
+      onCancel={onCancel}
+      onSubmit={async ({ amount }) => {
+        try {
+          await api(`/jobs/${job._id}/steps/balance`, { method: 'POST', body: { amountCents: toCents(amount) } });
+        } catch (err) {
+          if (err.errors) err.errors.amount = err.errors.amountCents;
+          throw err;
+        }
+        onSaved();
+      }}
+    >
+      <Field
+        label="Amount (Rs.)"
+        inputMode="decimal"
+        hint={`Balance: ${rupees(job.balanceCents)}. Part payment is fine. Date: ${showDate(today())}`}
+        {...form.bind('amount')}
+      />
     </FormBody>
   );
 }
@@ -119,6 +146,7 @@ export default function JobPage() {
 
   const mark = async (step) => {
     if (step.key === 'advance') return setOpen('advance');
+    if (step.key === 'balance') return setOpen('balance');
     if (step.key === 'work') return setOpen({ day: null });
     if (step.key === 'finished') {
       if (askForTime(load.data.job.workDays)) return;
@@ -136,7 +164,11 @@ export default function JobPage() {
 
   const unmark = async (step) => {
     const money = step.state === 'got' ? ' The advance money is also removed from Finance.' : '';
-    if (!(await ask({ message: `Unmark "${step.label}"?${money}`, yes: 'Unmark', danger: true }))) return;
+    const message =
+      step.key === 'balance'
+        ? 'Remove all balance payments of this task? They are also removed from Finance.'
+        : `Unmark "${step.label}"?${money}`;
+    if (!(await ask({ message, yes: 'Unmark', danger: true }))) return;
     send(`/jobs/${id}/steps/${step.key}`, { method: 'DELETE' }, 'Step unmarked');
   };
 
@@ -182,6 +214,9 @@ export default function JobPage() {
           <Modal open={open === 'advance'} title="Advance money received" onClose={close}>
             <AdvanceForm jobId={id} onCancel={close} onSaved={() => done(MARKED.advance)} />
           </Modal>
+          <Modal open={open === 'balance'} title="Balance received" onClose={close}>
+            <BalanceForm job={job} onCancel={close} onSaved={() => done('Balance payment saved')} />
+          </Modal>
           <Modal open={Boolean(dateOpen)} title={dateOpen ? `Date: ${dateOpen.label}` : ''} onClose={close}>
             {dateOpen && <DateForm jobId={id} step={dateOpen} onCancel={close} onSaved={() => done('Date saved')} />}
           </Modal>
@@ -206,6 +241,7 @@ export default function JobPage() {
             <Road
               job={job}
               isOwner={user.role === 'owner'}
+              hasBalancePayments={entries.some((e) => e.kind === 'income' && e.category === 'Balance')}
               busy={busy}
               onMark={mark}
               onNoAdvance={noAdvance}
@@ -226,6 +262,12 @@ export default function JobPage() {
                 load.reload();
               }}
             />
+          )}
+
+          {job.waitingDays !== null && job.balanceCents > 0 && (
+            <p className="due" role="status">
+              Balance due: waiting {days(job.waitingDays)}
+            </p>
           )}
 
           <div className="stats">

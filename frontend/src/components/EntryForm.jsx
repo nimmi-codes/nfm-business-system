@@ -6,8 +6,8 @@ import useLoad from './useLoad.js';
 import { ErrorBox } from './States.jsx';
 
 const CATEGORIES = {
-  // An advance is added from the task's road, not typed here.
-  income: ['Balance', 'Other'],
+  // Advance and balance payments are added from the task's road, not typed here.
+  income: ['Other'],
   expense: ['Fuel', 'Salaries', 'Vehicle leasing', 'Parts for a job', 'Vehicle repairs', 'Other'],
 };
 
@@ -23,8 +23,8 @@ export default function EntryForm({ kind, entry, fixedJobId, onSaved, onCancel }
   const jobs = useLoad('/jobs');
   const income = kind === 'income';
   const name = income ? 'Income' : 'Expense';
-  const isAdvance = entry?.category === 'Advance';
-  const categories = isAdvance ? ['Advance'] : CATEGORIES[kind];
+  const fromTask = ['Advance', 'Balance'].includes(entry?.category);
+  const categories = fromTask ? [entry.category] : CATEGORIES[kind];
   const form = useForm({
     amount: fromCents(entry?.amountCents),
     date: entry?.date ?? today(),
@@ -72,7 +72,7 @@ export default function EntryForm({ kind, entry, fixedJobId, onSaved, onCancel }
         as="select"
         placeholder={jobs.data ? 'No task' : 'Loading tasks…'}
         options={(jobs.data ?? []).map((j) => [j._id, jobLabel(j)])}
-        disabled={Boolean(fixedJobId) || isAdvance}
+        disabled={Boolean(fixedJobId) || fromTask}
         {...form.bind('jobId')}
       />
       <Field label="Note" {...form.bind('note')} />

@@ -30,10 +30,14 @@ router.post('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const customer = await findOr404(Customer, req.params.id, 'Customer');
   const jobs = await Job.find({ customerId: customer._id }).sort({ taskNo: -1, createdAt: -1 });
-  const payments = await Entry.find({ kind: 'income', jobId: { $in: jobs.map((j) => j._id) } })
-    .sort({ date: -1, createdAt: -1 })
-    .populate('jobId', 'type details');
-  res.json({ customer, jobs: await withTotals(jobs), payments });
+  // Both at the same time.
+  const [withMoney, payments] = await Promise.all([
+    withTotals(jobs),
+    Entry.find({ kind: 'income', jobId: { $in: jobs.map((j) => j._id) } })
+      .sort({ date: -1, createdAt: -1 })
+      .populate('jobId', 'type details'),
+  ]);
+  res.json({ customer, jobs: withMoney, payments });
 });
 
 router.put('/:id', async (req, res) => {

@@ -16,7 +16,7 @@ export default function Money() {
   const [picked, setPicked] = useState(thisMonth);
   const [month, setMonth] = useState(thisMonth);
   const [open, setOpen] = useState(null); // { kind, entry }
-  const load = useLoad(`/money?month=${month}`);
+  const load = useLoad(`/money?month=${month}`, { keep: true });
   const close = () => setOpen(null);
 
   // After saving, show the month of the saved record.

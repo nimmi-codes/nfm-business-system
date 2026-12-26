@@ -17,13 +17,13 @@ const STEPS = [
   'Ready to start work',
   'Work in progress',
   'Balance waiting',
-  'Completed',
+  'Finished',
   'Cancelled',
 ];
 const NO_FILTER = { text: '', step: '' };
 
 export default function Jobs() {
-  const jobs = useLoad('/jobs');
+  const jobs = useLoad('/jobs', { keep: true });
   const [adding, setAdding] = useState(false);
   // "typed" is what is in the boxes. "filter" is what was searched.
   const [typed, setTyped] = useState(NO_FILTER);

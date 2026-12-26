@@ -51,15 +51,18 @@ router.post('/', async (req, res) => {
 
 async function view(id) {
   const job = await fill(Job.findById(id));
+  if (!job) throw new HttpError(404, 'Task not found');
   const [withMoney] = await withTotals([job]);
   withMoney.workDays.sort((a, b) => a.date.localeCompare(b.date));
   return withMoney;
 }
 
 router.get('/:id', async (req, res) => {
-  await findOr404(Job, req.params.id, 'Task');
-  const job = await view(req.params.id);
-  const entries = await Entry.find({ jobId: job._id }).sort({ date: -1, createdAt: -1 });
+  if (!isId(req.params.id)) throw new HttpError(404, 'Task not found');
+  const [job, entries] = await Promise.all([
+    view(req.params.id),
+    Entry.find({ jobId: req.params.id }).sort({ date: -1, createdAt: -1 }),
+  ]);
   res.json({ job, entries });
 });
 
@@ -80,7 +83,7 @@ const LABELS = {
   approval: 'Approval received',
   advance: 'Advance',
   work: 'Work started',
-  finished: 'Task finished',
+  finished: 'Work finished',
 };
 const isDone = (job, step) =>
   step === 'advance'
@@ -92,7 +95,7 @@ const isDone = (job, step) =>
 async function findStep(req) {
   const job = await findOr404(Job, req.params.id, 'Task');
   const { step } = req.params;
-  if (!STEPS.includes(step)) throw new HttpError(404, 'Not found');
+  if (![...STEPS, 'balance'].includes(step)) throw new HttpError(404, 'Not found');
   if (job.status === 'Cancelled') throw new HttpError(409, 'This task is cancelled. Reopen it first.');
   return { job, step };
 }
@@ -104,9 +107,40 @@ async function saveStatus(id) {
   await job.save();
 }
 
+const balanceOf = (job) => ({ jobId: job._id, kind: 'income', category: 'Balance' });
+
+// Saves one payment of the balance. The task is locked while saving, so a double click
+// cannot save the same money twice.
+async function payBalance(job, body, userId) {
+  if (!job.road?.finished) throw new HttpError(409, 'Mark the task as finished first');
+  const old = new Date(Date.now() - 30_000);
+  const lock = await Job.updateOne(
+    { _id: job._id, $or: [{ payLock: null }, { payLock: { $lt: old } }] },
+    { $set: { payLock: new Date() } },
+    { timestamps: false },
+  );
+  if (!lock.modifiedCount) throw new HttpError(409, 'A payment is being saved. Try again in a moment.');
+  try {
+    const [now] = await withTotals([job]);
+    if (now.balanceCents === null) throw new HttpError(409, 'Enter the price of this task first');
+    if (now.balanceCents <= 0) throw new HttpError(409, 'The balance is already paid');
+    const read = reader(body);
+    const amountCents = read.cents('amountCents', { label: 'the amount', required: true, min: 1 });
+    if (amountCents > now.balanceCents) read.fail('amountCents', 'This is more than the balance');
+    read.check();
+    await Entry.create({ ...balanceOf(job), amountCents, date: today(), createdBy: userId });
+  } finally {
+    await Job.updateOne({ _id: job._id }, { $unset: { payLock: 1 } }, { timestamps: false });
+  }
+}
+
 router.post('/:id/steps/:step', async (req, res) => {
   const { job, step } = await findStep(req);
   const body = req.body ?? {};
+  if (step === 'balance') {
+    await payBalance(job, body, req.user._id);
+    return res.json(await view(job._id));
+  }
   const before = STEPS[STEPS.indexOf(step) - 1];
   if (before && !isDone(job, before)) throw new HttpError(409, `Mark "${LABELS[before]}" first`);
 
@@ -165,6 +199,18 @@ router.post('/:id/steps/:step', async (req, res) => {
 // Correct the date of a marked step.
 router.patch('/:id/steps/:step', async (req, res) => {
   const { job, step } = await findStep(req);
+  if (step === 'balance') {
+    // The date of this step is the date of the last balance payment.
+    const last = await Entry.findOne(balanceOf(job)).sort({ date: -1, createdAt: -1 });
+    if (!last) throw new HttpError(409, 'There is no balance payment to change');
+    const check = reader(req.body);
+    const day = check.date('date', { label: 'the date', required: true });
+    if (day && day > today()) check.fail('date', 'This date is in the future');
+    if (day && job.finishDate && day < job.finishDate) check.fail('date', 'This is before the task was finished');
+    check.check();
+    await last.set({ date: day }).save();
+    return res.json(await view(job._id));
+  }
   if (!isDone(job, step)) throw new HttpError(409, 'This step is not marked yet');
   const read = reader(req.body);
   const date = read.date('date', { label: 'the date', required: true });
@@ -198,7 +244,17 @@ router.patch('/:id/steps/:step', async (req, res) => {
 // Unmark a step that was marked by mistake. The latest step has to be unmarked first.
 router.delete('/:id/steps/:step', async (req, res) => {
   const { job, step } = await findStep(req);
+  if (step === 'balance') {
+    if (req.user.role !== 'owner') {
+      throw new HttpError(403, 'Only the owner can remove balance payments, because they are in Finance');
+    }
+    await Entry.deleteMany(balanceOf(job));
+    return res.json(await view(job._id));
+  }
   if (!isDone(job, step)) throw new HttpError(409, 'This step is not marked');
+  if (step === 'finished' && (await Entry.exists(balanceOf(job)))) {
+    throw new HttpError(409, 'Remove the balance payments first');
+  }
   const later = STEPS.slice(STEPS.indexOf(step) + 1).find((s) => isDone(job, s));
   if (later) throw new HttpError(409, `Unmark "${LABELS[later]}" first`);
   if (step === 'work' && job.workDays.length) throw new HttpError(409, 'Remove the work days first');

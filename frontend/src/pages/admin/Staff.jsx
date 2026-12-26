@@ -30,7 +30,7 @@ function StaffForm({ onSaved, onCancel }) {
 }
 
 export default function Staff() {
-  const staff = useLoad('/staff');
+  const staff = useLoad('/staff', { keep: true });
   const [adding, setAdding] = useState(false);
   const toast = useToast();
 

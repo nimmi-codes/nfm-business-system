@@ -2,11 +2,13 @@ import { Router } from 'express';
 import { Entry, Job, INCOME_CATEGORIES, EXPENSE_CATEGORIES } from '../models.js';
 import { reader, findOr404, isId, HttpError } from '../lib/validate.js';
 import { today, isMonth } from '../lib/dates.js';
+import { withTotals } from '../lib/money.js';
 import { requireOwner } from '../middleware/auth.js';
 
 const router = Router();
 
 const NEEDS_JOB = ['Advance', 'Balance', 'Parts for a job'];
+const FROM_TASK = ['Advance', 'Balance'];
 
 async function readEntry(body = {}, kind, old) {
   const read = reader(body);
@@ -20,11 +22,20 @@ async function readEntry(body = {}, kind, old) {
   };
   if (data.date && data.date > today()) read.fail('date', 'This date is in the future');
   if (kind === 'income') {
-    const was = old?.category === 'Advance';
-    if (was !== (data.category === 'Advance')) {
-      read.fail('category', was ? 'This is an advance, so the type stays Advance' : 'Add an advance from the task page');
+    const was = FROM_TASK.includes(old?.category) ? old.category : null;
+    if (was && data.category !== was) read.fail('category', `This payment stays ${was}`);
+    else if (!was && FROM_TASK.includes(data.category)) {
+      read.fail('category', 'Add advance and balance payments from the task page');
     }
-    if (was && data.jobId !== String(old.jobId)) read.fail('jobId', 'An advance stays with its task');
+    if (was && data.jobId !== String(old.jobId)) read.fail('jobId', 'This payment stays with its task');
+    // A changed payment cannot take the task above its price.
+    else if (was && data.amountCents > old.amountCents) {
+      const job = await Job.findById(old.jobId);
+      const [now] = job ? await withTotals([job]) : [];
+      if (now?.balanceCents != null && data.amountCents > old.amountCents + now.balanceCents) {
+        read.fail('amountCents', 'This is more than the price of the task');
+      }
+    }
   }
   if (NEEDS_JOB.includes(data.category) && !data.jobId) read.fail('jobId', 'Choose the task this is for');
   if (data.jobId && isId(data.jobId) && !(await Job.exists({ _id: data.jobId }))) {
@@ -35,7 +46,7 @@ async function readEntry(body = {}, kind, old) {
 }
 
 const fill = (query) =>
-  query.populate({ path: 'jobId', select: 'type details customerId', populate: { path: 'customerId', select: 'name' } });
+  query.populate({ path: 'jobId', select: 'type details customerId taskNo', populate: { path: 'customerId', select: 'name' } });
 
 const sum = (list) => list.reduce((total, e) => total + e.amountCents, 0);
 

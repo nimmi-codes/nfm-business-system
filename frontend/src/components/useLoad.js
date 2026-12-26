@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api.js';
+import { api, lastSeen } from '../api.js';
 
 // Loads data from the server and keeps the loading and error states.
-export default function useLoad(path) {
-  const [state, setState] = useState({ data: null, error: '', loading: true });
+// With "keep", the last answer shows at once while a new one is fetched.
+export default function useLoad(path, { keep = false } = {}) {
+  const before = () => (keep ? (lastSeen.get(path) ?? null) : null);
+  const [state, setState] = useState(() => ({ data: before(), error: '', loading: true }));
   const latest = useRef(0);
 
   const reload = useCallback(async () => {
@@ -11,14 +13,15 @@ export default function useLoad(path) {
     setState((s) => ({ ...s, error: '', loading: true }));
     try {
       const data = await api(path);
+      if (keep) lastSeen.set(path, data);
       if (run === latest.current) setState({ data, error: '', loading: false });
     } catch (err) {
       if (run === latest.current) setState({ data: null, error: err.message, loading: false });
     }
-  }, [path]);
+  }, [path, keep]);
 
   useEffect(() => {
-    setState({ data: null, error: '', loading: true });
+    setState({ data: before(), error: '', loading: true });
     reload();
   }, [reload]);
 

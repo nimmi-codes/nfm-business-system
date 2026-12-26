@@ -365,7 +365,7 @@ fieldset.field { border: 0; padding: 0; margin-inline: 0; }
 .road-current .road-text strong, .road-current .road-text b { color: var(--accent); }
 .road-waiting .road-text strong { color: var(--muted); font-weight: 500; }
 .field input[readonly] { opacity: 0.7; }
-/* Left to right when there is room for all seven steps. Narrow screens keep top to bottom. */
+/* Left to right when there is room for all the steps. Narrow screens keep top to bottom. */
 .road-wrap { container-type: inline-size; }
 @container (min-width: 760px) {
   .road { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-inline: var(--space-2); }
@@ -455,3 +455,7 @@ fieldset.field { border: 0; padding: 0; margin-inline: 0; }
   .people li { grid-template-columns: 1fr auto; }
   .people .time { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Balance waiting */
+.due { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); color: var(--amber); background: rgba(255, 217, 138, 0.12); border: 1px solid rgba(255, 217, 138, 0.4); font-weight: 600; }
+.waiting { display: block; color: var(--amber); font-size: 0.78rem; }
