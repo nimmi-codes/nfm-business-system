@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api.js';
 import { Field, FormBody, useForm } from '../../components/Form.jsx';
 import Modal from '../../components/Modal.jsx';
@@ -8,6 +8,8 @@ import { Loaded } from '../../components/States.jsx';
 import Table from '../../components/Table.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import useLoad from '../../components/useLoad.js';
+import { usePeriod } from '../../components/period.js';
+import StaffOverview from './StaffOverview.jsx';
 import { showDate, today } from '../../format.js';
 
 function StaffForm({ onSaved, onCancel }) {
@@ -33,6 +35,10 @@ export default function Staff() {
   const staff = useLoad('/staff', { keep: true });
   const [adding, setAdding] = useState(false);
   const toast = useToast();
+  const navigate = useNavigate();
+  const { search } = usePeriod();
+  // Only technical staff have a productivity page.
+  const open = (s) => s.technical && navigate(`/admin/staff/${s._id}${search}`);
 
   return (
     <>
@@ -71,14 +77,28 @@ export default function Staff() {
           <Table
             empty="No staff yet"
             rows={list}
+            onRowClick={open}
             columns={[
-              { label: 'Name', render: (s) => s.name },
+              {
+                label: 'Name',
+                render: (s) =>
+                  s.technical ? (
+                    <Link to={`/admin/staff/${s._id}${search}`} onClick={(e) => e.stopPropagation()}>
+                      {s.name}
+                    </Link>
+                  ) : (
+                    s.name
+                  ),
+              },
+              { label: 'Work', render: (s) => (s.technical ? 'Technical' : 'Office') },
               { label: 'Phone', render: (s) => s.phone || '—' },
               { label: 'Start date', render: (s) => showDate(s.startDate) },
             ]}
           />
         )}
       </Loaded>
+
+      <StaffOverview />
     </>
   );
 }

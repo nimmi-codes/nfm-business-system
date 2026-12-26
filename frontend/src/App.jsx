@@ -15,6 +15,7 @@ import Customers from './pages/admin/Customers.jsx';
 import CustomerPage from './pages/admin/CustomerPage.jsx';
 import Money from './pages/admin/Money.jsx';
 import Staff from './pages/admin/Staff.jsx';
+import StaffPage from './pages/admin/StaffPage.jsx';
 import Logins from './pages/admin/Logins.jsx';
 
 // Decides who may see a page. The backend checks the role again on every request.
@@ -78,6 +79,7 @@ export default function App() {
                   <Route path="tasks/:id" element={<JobPage />} />
                   <Route path="finance" element={<Money />} />
                   <Route path="staff" element={<Staff />} />
+                  <Route path="staff/:id" element={<StaffPage />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="customers/:id" element={<CustomerPage />} />
                   <Route element={<Guard allow="owner" />}>

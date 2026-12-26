@@ -23,6 +23,10 @@ const TONES = {
   'Office staff': 'blue',
   Staff: 'neutral',
   'Waiting for approval': 'amber',
+  'Going up': 'green',
+  'Going down': 'red',
+  Steady: 'blue',
+  'Not enough data yet': 'neutral',
 };
 
 export default function Badge({ value }) {
