@@ -47,8 +47,21 @@ const customerSchema = new Schema(
   { timestamps: true },
 );
 
+// A step that was marked, and the day it happened.
+const mark = { done: Boolean, date: String };
+
 const jobSchema = new Schema(
   {
+    taskNo: { type: Number },
+    taskDate: { type: String, default: null }, // YYYY-MM-DD
+    road: {
+      quotation: mark,
+      approval: mark,
+      // 'got' (the date comes from the Finance record) or 'none' (no advance needed).
+      advance: { state: String, date: String },
+      work: Boolean,
+      finished: Boolean,
+    },
     customerId: { ...ref('Customer'), required: true, index: true },
     type: { type: String, enum: JOB_TYPES, required: true },
     details: { type: String, default: '' },
@@ -63,6 +76,11 @@ const jobSchema = new Schema(
   },
   { timestamps: true },
 );
+
+// Old jobs have no number until "npm run migrate" gives them one.
+jobSchema.index({ taskNo: 1 }, { unique: true, partialFilterExpression: { taskNo: { $type: 'number' } } });
+
+const counterSchema = new Schema({ _id: String, seq: Number }, { versionKey: false });
 
 // One record of money coming in (income) or going out (expense).
 const entrySchema = new Schema(
@@ -82,4 +100,5 @@ export const User = model('User', userSchema);
 export const Staff = model('Staff', staffSchema);
 export const Customer = model('Customer', customerSchema);
 export const Job = model('Job', jobSchema);
+export const Counter = model('Counter', counterSchema);
 export const Entry = model('Entry', entrySchema);

@@ -69,8 +69,8 @@ export default function CustomerPage() {
             </dl>
           </div>
 
-          <Section title="Jobs">
-            <JobTable jobs={jobs} empty="No jobs yet" showCustomer={false} />
+          <Section title="Tasks">
+            <JobTable jobs={jobs} empty="No tasks yet" showCustomer={false} />
           </Section>
 
           <Section title="Payment history">
@@ -83,7 +83,7 @@ export default function CustomerPage() {
                 detail: (
                   <>
                     {p.jobId && (
-                      <Link to={`/admin/jobs/${p.jobId._id}`}>
+                      <Link to={`/admin/tasks/${p.jobId._id}`}>
                         {[p.jobId.type, p.jobId.details].filter(Boolean).join(' – ')}
                       </Link>
                     )}

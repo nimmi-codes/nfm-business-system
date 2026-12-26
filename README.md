@@ -52,4 +52,4 @@ The tests use a temporary database on your computer, not Atlas. The first run do
 
 ## Built so far
 
-Step 1: landing page, sign up and sign in, roles, customers, jobs, income and expenses.
+Step 1: landing page, sign up and sign in, roles, customers, tasks, income and expenses.

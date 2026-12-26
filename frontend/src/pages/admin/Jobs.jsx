@@ -1,15 +1,26 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../components/Icon.jsx';
-import JobForm, { JOB_STATUSES } from '../../components/JobForm.jsx';
+import JobForm from '../../components/JobForm.jsx';
 import JobTable from '../../components/JobTable.jsx';
 import Modal from '../../components/Modal.jsx';
 import { PageHeader } from '../../components/Page.jsx';
-import { Loaded, NoResults } from '../../components/States.jsx';
+import { Empty, Loaded, NoResults } from '../../components/States.jsx';
+import StepBars, { barsFor } from '../../components/StepBars.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import useLoad from '../../components/useLoad.js';
 
-const NO_FILTER = { text: '', status: '' };
+const STEPS = [
+  'Quotation to send',
+  'Approval waiting',
+  'Advance waiting',
+  'Ready to start work',
+  'Work in progress',
+  'Balance waiting',
+  'Completed',
+  'Cancelled',
+];
+const NO_FILTER = { text: '', step: '' };
 
 export default function Jobs() {
   const jobs = useLoad('/jobs');
@@ -17,16 +28,23 @@ export default function Jobs() {
   // "typed" is what is in the boxes. "filter" is what was searched.
   const [typed, setTyped] = useState(NO_FILTER);
   const [filter, setFilter] = useState(NO_FILTER);
+  // The percentage bar that was clicked, to show the tasks waiting at that step.
+  const [picked, setPicked] = useState(null);
   const navigate = useNavigate();
   const toast = useToast();
 
   const matches = (j) =>
-    (!filter.status || j.status === filter.status) &&
-    `${j.customerId?.name} ${j.type} ${j.details} ${j.status}`.toLowerCase().includes(filter.text.toLowerCase());
+    (!filter.step || j.currentStep === filter.step) &&
+    `${j.taskCode} ${j.customerId?.name} ${j.type} ${j.details}`.toLowerCase().includes(filter.text.toLowerCase());
 
   const clear = () => {
     setTyped(NO_FILTER);
     setFilter(NO_FILTER);
+  };
+
+  const pickBar = (key) => {
+    clear();
+    setPicked(key);
   };
 
   return (
@@ -35,66 +53,82 @@ export default function Jobs() {
         chip="Management"
         title={
           <>
-            All your <em>jobs</em>
+            All your <em>tasks</em>
           </>
         }
         actions={
           <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
-            Add Job
+            Add Task
           </button>
         }
       />
 
-      <Modal open={adding} title="New job" full onClose={() => setAdding(false)}>
+      <Modal open={adding} title="New task" full onClose={() => setAdding(false)}>
         <JobForm
           onCancel={() => setAdding(false)}
           onSaved={(job) => {
             setAdding(false);
-            toast('Job saved');
-            navigate(`/admin/jobs/${job._id}`);
+            toast('Task saved');
+            navigate(`/admin/tasks/${job._id}`);
           }}
         />
       </Modal>
 
       <Loaded load={jobs}>
         {(data) => {
-          const found = data.filter(matches);
+          const bars = barsFor(data);
+          const bar = bars.find((b) => b.key === picked);
+          const found = bar ? bar.waiting : data.filter(matches);
           return (
             <>
+              <StepBars bars={bars} selected={picked} onSelect={pickBar} />
               {data.length > 0 && (
                 <form
                   className="glass searchbar"
                   role="search"
                   onSubmit={(e) => {
                     e.preventDefault();
+                    setPicked(null);
                     setFilter(typed);
                   }}
                 >
                   <Icon name="search" />
                   <input
                     type="search"
-                    placeholder="Search jobs"
-                    aria-label="Search jobs"
+                    placeholder="Search tasks"
+                    aria-label="Search tasks"
                     value={typed.text}
                     onChange={(e) => setTyped({ ...typed, text: e.target.value })}
                   />
                   <select
-                    aria-label="Status"
-                    value={typed.status}
-                    onChange={(e) => setTyped({ ...typed, status: e.target.value })}
+                    aria-label="Step"
+                    value={typed.step}
+                    onChange={(e) => setTyped({ ...typed, step: e.target.value })}
                   >
-                    <option value="">All statuses</option>
-                    {JOB_STATUSES.map((s) => (
+                    <option value="">All steps</option>
+                    {STEPS.map((s) => (
                       <option key={s}>{s}</option>
                     ))}
                   </select>
                   <button className="btn btn-primary btn-small">Search</button>
                 </form>
               )}
-              {data.length > 0 && !found.length ? (
-                <NoResults onClear={clear}>No jobs match</NoResults>
+              {bar && (
+                <p className="bar-note" role="status">
+                  <span>
+                    {bar.title}: {found.length} {found.length === 1 ? 'task' : 'tasks'} waiting
+                  </span>
+                  <button type="button" className="btn btn-small" onClick={() => setPicked(null)}>
+                    Show all tasks
+                  </button>
+                </p>
+              )}
+              {bar && !found.length ? (
+                <Empty>No tasks are waiting here</Empty>
+              ) : data.length > 0 && !found.length ? (
+                <NoResults onClear={clear}>No tasks match</NoResults>
               ) : (
-                <JobTable jobs={found} empty="No jobs yet" />
+                <JobTable jobs={found} empty="No tasks yet" />
               )}
             </>
           );

@@ -2,10 +2,10 @@ import { api } from '../api.js';
 import { Field, FormBody, useForm } from './Form.jsx';
 import { useToast } from './Toast.jsx';
 
-export default function CustomerForm({ customer, onSaved, onCancel }) {
+export default function CustomerForm({ customer, startName = '', onSaved, onCancel }) {
   const toast = useToast();
   const form = useForm({
-    name: customer?.name ?? '',
+    name: customer?.name ?? startName,
     contactPerson: customer?.contactPerson ?? '',
     phone: customer?.phone ?? '',
     address: customer?.address ?? '',

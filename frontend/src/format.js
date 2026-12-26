@@ -41,3 +41,6 @@ export function balanceText(cents) {
   if (cents < 0) return `Paid ${rupees(-cents)} extra`;
   return rupees(cents);
 }
+
+// Saved records keep the old word "job". On screen it is "task".
+export const categoryName = (category) => (category === 'Parts for a job' ? 'Parts for a task' : category);

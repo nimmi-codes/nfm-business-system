@@ -8,20 +8,27 @@ const router = Router();
 
 const NEEDS_JOB = ['Advance', 'Balance', 'Parts for a job'];
 
-async function readEntry(body = {}, kind) {
+async function readEntry(body = {}, kind, old) {
   const read = reader(body);
   const categories = kind === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   const data = {
     amountCents: read.cents('amountCents', { label: 'the amount', required: true, min: 1 }),
     date: read.date('date', { label: 'the date', required: true }),
     category: read.choice('category', categories, { label: kind === 'income' ? 'a type' : 'a category' }),
-    jobId: read.id('jobId', { label: 'a job' }),
+    jobId: read.id('jobId', { label: 'a task' }),
     note: read.text('note', { max: 300 }),
   };
   if (data.date && data.date > today()) read.fail('date', 'This date is in the future');
-  if (NEEDS_JOB.includes(data.category) && !data.jobId) read.fail('jobId', 'Choose the job this is for');
+  if (kind === 'income') {
+    const was = old?.category === 'Advance';
+    if (was !== (data.category === 'Advance')) {
+      read.fail('category', was ? 'This is an advance, so the type stays Advance' : 'Add an advance from the task page');
+    }
+    if (was && data.jobId !== String(old.jobId)) read.fail('jobId', 'An advance stays with its task');
+  }
+  if (NEEDS_JOB.includes(data.category) && !data.jobId) read.fail('jobId', 'Choose the task this is for');
   if (data.jobId && isId(data.jobId) && !(await Job.exists({ _id: data.jobId }))) {
-    read.fail('jobId', 'Choose a job');
+    read.fail('jobId', 'Choose a task');
   }
   read.check();
   return data;
@@ -62,7 +69,7 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   const entry = await findOr404(Entry, req.params.id, 'Record');
-  entry.set(await readEntry(req.body, entry.kind));
+  entry.set(await readEntry(req.body, entry.kind, entry));
   await entry.save();
   res.json(entry);
 });
@@ -70,6 +77,11 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', requireOwner, async (req, res) => {
   const entry = await findOr404(Entry, req.params.id, 'Record');
   await entry.deleteOne();
+  // If the last advance of a task is removed, the Advance step is no longer done.
+  if (entry.category === 'Advance' && !(await Entry.exists({ jobId: entry.jobId, category: 'Advance' }))) {
+    const job = await Job.findById(entry.jobId);
+    if (job) await job.set('road.advance', undefined).save();
+  }
   res.status(204).end();
 });
 

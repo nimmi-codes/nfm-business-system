@@ -6,10 +6,11 @@ import Icon from './Icon.jsx';
 import PageTransition from './PageTransition.jsx';
 
 // Tabs are added here as each step is built.
-const ADMIN_TABS = [
-  { to: '/admin/jobs', label: 'Jobs' },
+const MANAGER_TABS = [
+  { to: '/admin/tasks', label: 'Tasks' },
+  { to: '/admin/finance', label: 'Finance' },
+  { to: '/admin/staff', label: 'Staff' },
   { to: '/admin/customers', label: 'Customers' },
-  { to: '/admin/money', label: 'Money' },
   { to: '/admin/logins', label: 'Logins', ownerOnly: true },
 ];
 
@@ -38,7 +39,7 @@ export function Footer({ full }) {
   );
 }
 
-// The pill-shaped nav, used on the public pages and the Staff Portal.
+// The pill-shaped nav, used on the public pages.
 export function TopNav({ children }) {
   return (
     <header className="topnav">
@@ -50,26 +51,28 @@ export function TopNav({ children }) {
   );
 }
 
-function PortalLinks({ portal }) {
+// Owner and office staff see all their tabs, in /admin and in /app.
+// Technical staff have no extra pages yet, so they see only Logout.
+function PortalLinks() {
   const { user, logout } = useAuth();
-  const tabs = portal === 'admin' ? ADMIN_TABS.filter((t) => !t.ownerOnly || user.role === 'owner') : [];
+  const { pathname } = useLocation();
+  const tabs = isManager(user) ? MANAGER_TABS.filter((t) => !t.ownerOnly || user.role === 'owner') : [];
+  // The Staff Portal is opened from the Staff tab, so that tab stays lit there.
+  const inStaffPortal = pathname.startsWith('/app');
+
   return (
     <>
       {tabs.map((t) => (
-        <NavLink key={t.to} to={t.to} className="nav-link">
+        <NavLink
+          key={t.to}
+          to={t.to}
+          className={({ isActive }) =>
+            `nav-link${isActive || (inStaffPortal && t.label === 'Staff') ? ' active' : ''}`
+          }
+        >
           {t.label}
         </NavLink>
       ))}
-      {portal === 'admin' && (
-        <Link to="/app" className="nav-link">
-          Staff Portal
-        </Link>
-      )}
-      {portal === 'app' && isManager(user) && (
-        <Link to="/admin" className="nav-link">
-          Management
-        </Link>
-      )}
       <button type="button" className="nav-link" onClick={logout}>
         Logout
       </button>
@@ -77,22 +80,8 @@ function PortalLinks({ portal }) {
   );
 }
 
-export function StaffLayout() {
-  return (
-    <div className="shell">
-      <TopNav>
-        <PortalLinks portal="app" />
-      </TopNav>
-      <main className="page">
-        <PageTransition />
-      </main>
-      <Footer />
-    </div>
-  );
-}
-
-// A sidebar on a computer, a Menu button on a phone.
-export function AdminLayout() {
+// The same left nav bar on every signed-in page. On a phone it is a Menu button.
+export function PortalLayout() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => setOpen(false), [pathname]);
@@ -107,14 +96,14 @@ export function AdminLayout() {
             className="icon-btn menu-button"
             aria-label="Menu"
             aria-expanded={open}
-            aria-controls="admin-nav"
+            aria-controls="portal-nav"
             onClick={() => setOpen(!open)}
           >
             <Icon name={open ? 'close' : 'menu'} />
           </button>
         </div>
-        <nav id="admin-nav" aria-label="Management">
-          <PortalLinks portal="admin" />
+        <nav id="portal-nav" aria-label="Main">
+          <PortalLinks />
         </nav>
       </aside>
       <div className="shell-main">

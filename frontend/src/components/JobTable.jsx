@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { balanceText, rupees } from '../format.js';
+import { balanceText, rupees, showDate } from '../format.js';
 import Badge from './Badge.jsx';
 import Table from './Table.jsx';
 
@@ -9,18 +9,20 @@ export default function JobTable({ jobs, empty, showCustomer = true }) {
     <Table
       empty={empty}
       rows={jobs}
-      onRowClick={(job) => navigate(`/admin/jobs/${job._id}`)}
+      onRowClick={(job) => navigate(`/admin/tasks/${job._id}`)}
       columns={[
         {
-          label: 'Job',
+          label: 'Task ID',
           render: (j) => (
-            <Link to={`/admin/jobs/${j._id}`} onClick={(e) => e.stopPropagation()}>
-              {[j.type, j.details].filter(Boolean).join(' – ')}
+            <Link className="nowrap" to={`/admin/tasks/${j._id}`} onClick={(e) => e.stopPropagation()}>
+              {j.taskCode}
             </Link>
           ),
         },
+        { label: 'Date', render: (j) => showDate(j.taskDate) },
+        { label: 'Task', render: (j) => [j.type, j.details].filter(Boolean).join(' – ') },
         ...(showCustomer ? [{ label: 'Customer', render: (j) => j.customerId?.name ?? '—' }] : []),
-        { label: 'Status', render: (j) => <Badge value={j.status} /> },
+        { label: 'Current step', render: (j) => <Badge value={j.currentStep} /> },
         { label: 'Price', num: true, render: (j) => rupees(j.priceCents) },
         { label: 'Balance', num: true, render: (j) => balanceText(j.balanceCents) },
       ]}

@@ -1,4 +1,30 @@
 import { useId, useState } from 'react';
+import Icon from './Icon.jsx';
+
+// A password box with an eye button to show or hide what was typed.
+function PasswordInput({ label, ...props }) {
+  const [shown, setShown] = useState(false);
+  const what = label.replace(' (optional)', '').toLowerCase();
+  return (
+    <div className="password">
+      <input
+        {...props}
+        type={shown ? 'text' : 'password'}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+      />
+      <button
+        type="button"
+        className="password-toggle"
+        aria-label={`${shown ? 'Hide' : 'Show'} ${what}`}
+        onClick={() => setShown(!shown)}
+      >
+        <Icon name={shown ? 'eyeOff' : 'eye'} />
+      </button>
+    </div>
+  );
+}
 
 // Keeps what was typed, and the error beside each wrong field.
 export function useForm(initial) {
@@ -55,6 +81,8 @@ export function Field({ label, error, as = 'input', options, placeholder, hint, 
             );
           })}
         </select>
+      ) : props.type === 'password' ? (
+        <PasswordInput id={id} label={label} aria-invalid={Boolean(error)} placeholder={placeholder} {...props} />
       ) : (
         <Control id={id} aria-invalid={Boolean(error)} placeholder={placeholder} {...props} />
       )}

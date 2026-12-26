@@ -24,7 +24,8 @@ function Panel({ title, onClose, full, small, children }) {
     (panel.querySelector('[data-autofocus]') ?? panel).focus();
 
     const onKey = (event) => {
-      if (event.key === 'Escape') close.current();
+      // In an open drop-down, Escape closes the drop-down only.
+      if (event.key === 'Escape' && event.target.getAttribute('aria-expanded') !== 'true') close.current();
       if (event.key !== 'Tab') return;
       const items = [...panel.querySelectorAll(FOCUSABLE)];
       if (!items.length) return;

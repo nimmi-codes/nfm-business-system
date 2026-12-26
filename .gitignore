@@ -7,3 +7,5 @@ frontend/.env
 *.xlsx
 *.xls
 *.csv
+# Database backups hold your records and password hashes
+backend/backups/

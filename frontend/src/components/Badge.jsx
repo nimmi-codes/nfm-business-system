@@ -2,6 +2,13 @@
 // Works for job status, customer label, attendance, damage cause and role.
 const TONES = {
   Waiting: 'neutral',
+  'Quotation to send': 'neutral',
+  'Approval waiting': 'amber',
+  'Advance waiting': 'amber',
+  'Ready to start work': 'blue',
+  'Work in progress': 'blue',
+  'Balance waiting': 'amber',
+  Completed: 'green',
   'In Progress': 'amber',
   Finished: 'green',
   Cancelled: 'red',

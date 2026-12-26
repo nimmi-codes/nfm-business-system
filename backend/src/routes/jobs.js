@@ -1,42 +1,29 @@
 import { Router } from 'express';
-import { Customer, Job, Entry, Staff, JOB_TYPES, JOB_STATUSES } from '../models.js';
+import { Customer, Job, Entry, Staff, JOB_TYPES } from '../models.js';
 import { reader, findOr404, isId, HttpError } from '../lib/validate.js';
 import { withTotals } from '../lib/money.js';
+import { statusOf, taskCode } from '../lib/road.js';
+import { nextTaskNo, peekTaskNo } from '../lib/taskNo.js';
+import { today } from '../lib/dates.js';
 import { requireOwner } from '../middleware/auth.js';
 
 const router = Router();
-
-// "Finished" needs a finish date and the hours spent.
-function readFinish(read, body, startDate) {
-  const finishDate = read.date('finishDate', { label: 'the finish date', required: true });
-  const hoursSpent = body.hoursSpent;
-  if (typeof hoursSpent !== 'number' || !(hoursSpent > 0 && hoursSpent <= 10000)) {
-    read.fail('hoursSpent', 'Enter the hours spent');
-  }
-  if (finishDate && startDate && finishDate < startDate) {
-    read.fail('finishDate', 'Finish date is before the start date');
-  }
-  return { finishDate, hoursSpent };
-}
 
 async function readJob(body = {}) {
   const read = reader(body);
   const data = {
     customerId: read.id('customerId', { label: 'a customer', required: true }),
-    type: read.choice('type', JOB_TYPES, { label: 'a job type' }),
+    type: read.choice('type', JOB_TYPES, { label: 'a task type' }),
     details: read.text('details', { max: 500 }),
     quotationCents: read.cents('quotationCents'),
     invoiceCents: read.cents('invoiceCents'),
-    startDate: read.date('startDate'),
     warrantyUntil: read.date('warrantyUntil'),
-    status: read.choice('status', JOB_STATUSES, { label: 'a status' }),
-    finishDate: null,
+    taskDate: read.date('taskDate', { label: 'the date', required: true }),
     hoursSpent: null,
   };
+  if (data.taskDate && data.taskDate > today()) read.fail('taskDate', 'This date is in the future');
 
-  if (data.status === 'Finished') {
-    Object.assign(data, readFinish(read, body, data.startDate));
-  } else if (body.hoursSpent !== undefined && body.hoursSpent !== null && body.hoursSpent !== '') {
+  if (body.hoursSpent !== undefined && body.hoursSpent !== null && body.hoursSpent !== '') {
     if (typeof body.hoursSpent !== 'number' || !(body.hoursSpent >= 0 && body.hoursSpent <= 10000)) {
       read.fail('hoursSpent', 'Enter a correct number of hours');
     }
@@ -59,47 +46,189 @@ async function readJob(body = {}) {
 const fill = (query) => query.populate('customerId', 'name').populate('staffIds', 'name');
 
 router.get('/', async (req, res) => {
-  const jobs = await fill(Job.find().sort({ createdAt: -1 }));
+  const jobs = await fill(Job.find().sort({ taskNo: -1, createdAt: -1 }));
   res.json(await withTotals(jobs));
 });
 
+// The ID the next task is expected to get. It is only fixed when the task is saved.
+router.get('/next-id', async (req, res) => {
+  res.json({ taskCode: taskCode(await peekTaskNo()), date: today() });
+});
+
 router.post('/', async (req, res) => {
-  const job = await Job.create(await readJob(req.body));
+  const data = await readJob(req.body);
+  const job = await Job.create({ ...data, taskNo: await nextTaskNo() });
   res.status(201).json(job);
 });
 
-router.get('/:id', async (req, res) => {
-  await findOr404(Job, req.params.id, 'Job');
-  const job = await fill(Job.findById(req.params.id));
-  const entries = await Entry.find({ jobId: job._id }).sort({ date: -1, createdAt: -1 });
+async function view(id) {
+  const job = await fill(Job.findById(id));
   const [withMoney] = await withTotals([job]);
-  res.json({ job: withMoney, entries });
+  return withMoney;
+}
+
+router.get('/:id', async (req, res) => {
+  await findOr404(Job, req.params.id, 'Task');
+  const job = await view(req.params.id);
+  const entries = await Entry.find({ jobId: job._id }).sort({ date: -1, createdAt: -1 });
+  res.json({ job, entries });
 });
 
 router.put('/:id', async (req, res) => {
-  const job = await findOr404(Job, req.params.id, 'Job');
+  const job = await findOr404(Job, req.params.id, 'Task');
   job.set(await readJob(req.body));
   await job.save();
   res.json(job);
 });
 
-router.patch('/:id/status', async (req, res) => {
-  const job = await findOr404(Job, req.params.id, 'Job');
-  const body = req.body ?? {};
-  const read = reader(body);
-  const status = read.choice('status', JOB_STATUSES, { label: 'a status' });
-  if (status === 'Finished') Object.assign(job, readFinish(read, body, job.startDate));
-  else job.finishDate = null;
-  read.check();
-  job.status = status;
+// ---- The road ----
+
+const STEPS = ['quotation', 'approval', 'advance', 'work', 'finished'];
+const LABELS = {
+  quotation: 'Quotation sent',
+  approval: 'Approval received',
+  advance: 'Advance',
+  work: 'Work started',
+  finished: 'Task finished',
+};
+const isDone = (job, step) =>
+  step === 'advance'
+    ? Boolean(job.road?.advance?.state)
+    : step === 'work' || step === 'finished'
+      ? Boolean(job.road?.[step])
+      : Boolean(job.road?.[step]?.done);
+
+async function findStep(req) {
+  const job = await findOr404(Job, req.params.id, 'Task');
+  const { step } = req.params;
+  if (!STEPS.includes(step)) throw new HttpError(404, 'Not found');
+  if (job.status === 'Cancelled') throw new HttpError(409, 'This task is cancelled. Reopen it first.');
+  return { job, step };
+}
+
+// The status follows the road.
+async function saveStatus(id) {
+  const job = await Job.findById(id);
+  job.status = statusOf(job);
   await job.save();
-  res.json(job);
+}
+
+router.post('/:id/steps/:step', async (req, res) => {
+  const { job, step } = await findStep(req);
+  const body = req.body ?? {};
+  const before = STEPS[STEPS.indexOf(step) - 1];
+  if (before && !isDone(job, before)) throw new HttpError(409, `Mark "${LABELS[before]}" first`);
+
+  const already = new HttpError(409, 'This step is already marked');
+  // Each update only happens if the step is still empty, so two clicks cannot count twice.
+  const set = async (field, value) => {
+    const done = await Job.updateOne({ _id: job._id, [field]: { $in: [null, false] } }, { $set: { [field]: value } });
+    if (!done.modifiedCount) throw already;
+  };
+
+  if (step === 'quotation' || step === 'approval') {
+    if (isDone(job, step)) throw already;
+    await Job.updateOne({ _id: job._id }, { $set: { [`road.${step}`]: { done: true, date: today() } } });
+  } else if (step === 'advance' && body.type === 'none') {
+    await set('road.advance.state', 'none');
+    await Job.updateOne({ _id: job._id }, { $set: { 'road.advance.date': today() } });
+  } else if (step === 'advance') {
+    const read = reader(body);
+    const amountCents = read.cents('amountCents', { label: 'the amount', required: true, min: 1 });
+    const [now] = await withTotals([job]);
+    if (now.balanceCents !== null && amountCents > now.balanceCents) {
+      read.fail('amountCents', 'This is more than the price of the task');
+    }
+    read.check();
+    await set('road.advance.state', 'got');
+    try {
+      await Entry.create({
+        kind: 'income',
+        category: 'Advance',
+        amountCents,
+        date: today(),
+        jobId: job._id,
+        createdBy: req.user._id,
+      });
+    } catch (err) {
+      await Job.updateOne({ _id: job._id }, { $unset: { 'road.advance': 1 } });
+      throw err;
+    }
+  } else if (step === 'work') {
+    await set('road.work', true);
+    await Job.updateOne({ _id: job._id }, { $set: { startDate: job.startDate ?? today() } });
+  } else {
+    if (job.startDate && job.startDate > today()) throw new HttpError(409, 'The start date is in the future');
+    await set('road.finished', true);
+    await Job.updateOne({ _id: job._id }, { $set: { finishDate: today() } });
+  }
+
+  await saveStatus(job._id);
+  res.json(await view(job._id));
+});
+
+// Correct the date of a marked step.
+router.patch('/:id/steps/:step', async (req, res) => {
+  const { job, step } = await findStep(req);
+  if (!isDone(job, step)) throw new HttpError(409, 'This step is not marked yet');
+  const read = reader(req.body);
+  const date = read.date('date', { label: 'the date', required: true });
+  if (date && date > today()) read.fail('date', 'This date is in the future');
+  if (date && step === 'finished' && job.startDate && date < job.startDate) {
+    read.fail('date', 'This is before the start date');
+  }
+  if (date && step === 'work' && job.finishDate && date > job.finishDate) {
+    read.fail('date', 'This is after the finish date');
+  }
+  read.check();
+
+  if (step === 'work') job.startDate = date;
+  else if (step === 'finished') job.finishDate = date;
+  else if (step === 'advance' && job.road.advance.state === 'got') {
+    // The date of a received advance is the date of its Finance record.
+    const first = await Entry.findOne({ jobId: job._id, kind: 'income', category: 'Advance' }).sort({ date: 1 });
+    if (first) await first.set({ date }).save();
+  } else job.set(`road.${step}.date`, date);
+
+  await job.save();
+  res.json(await view(job._id));
+});
+
+// Unmark a step that was marked by mistake. The latest step has to be unmarked first.
+router.delete('/:id/steps/:step', async (req, res) => {
+  const { job, step } = await findStep(req);
+  if (!isDone(job, step)) throw new HttpError(409, 'This step is not marked');
+  const later = STEPS.slice(STEPS.indexOf(step) + 1).find((s) => isDone(job, s));
+  if (later) throw new HttpError(409, `Unmark "${LABELS[later]}" first`);
+
+  if (step === 'advance' && job.road.advance.state === 'got') {
+    // Unmarking removes the money from Finance, and only the owner deletes records.
+    if (req.user.role !== 'owner') {
+      throw new HttpError(403, 'Only the owner can unmark an advance, because it removes money from Finance');
+    }
+    await Entry.deleteMany({ jobId: job._id, kind: 'income', category: 'Advance' });
+  }
+
+  if (step === 'work') job.set({ 'road.work': false, startDate: null });
+  else if (step === 'finished') job.set({ 'road.finished': false, finishDate: null });
+  else job.set(`road.${step}`, undefined);
+  job.status = statusOf(job);
+  await job.save();
+  res.json(await view(job._id));
+});
+
+router.patch('/:id/cancel', async (req, res) => {
+  const job = await findOr404(Job, req.params.id, 'Task');
+  job.status = req.body?.cancelled ? 'Cancelled' : 'Waiting';
+  job.status = statusOf(job);
+  await job.save();
+  res.json(await view(job._id));
 });
 
 router.delete('/:id', requireOwner, async (req, res) => {
-  const job = await findOr404(Job, req.params.id, 'Job');
+  const job = await findOr404(Job, req.params.id, 'Task');
   if (await Entry.exists({ jobId: job._id })) {
-    throw new HttpError(409, 'This job has income or expenses, so it cannot be deleted');
+    throw new HttpError(409, 'This task has income or expenses, so it cannot be deleted');
   }
   await job.deleteOne();
   res.status(204).end();

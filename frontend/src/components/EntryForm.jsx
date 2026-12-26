@@ -1,17 +1,18 @@
 import { api } from '../api.js';
-import { fromCents, toCents, today } from '../format.js';
+import { categoryName, fromCents, toCents, today } from '../format.js';
 import { Field, FormBody, useForm } from './Form.jsx';
 import { useToast } from './Toast.jsx';
 import useLoad from './useLoad.js';
 import { ErrorBox } from './States.jsx';
 
 const CATEGORIES = {
-  income: ['Advance', 'Balance', 'Other'],
+  // An advance is added from the task's road, not typed here.
+  income: ['Balance', 'Other'],
   expense: ['Fuel', 'Salaries', 'Vehicle leasing', 'Parts for a job', 'Vehicle repairs', 'Other'],
 };
 
 export const jobLabel = (job) =>
-  [job.customerId?.name, job.type, job.details].filter(Boolean).join(' – ');
+  [job.taskCode !== '—' && job.taskCode, job.customerId?.name, job.type, job.details].filter(Boolean).join(' – ');
 
 export const entryTitle = (open) =>
   open ? `${open.entry ? 'Edit' : 'Add'} ${open.kind}` : '';
@@ -22,6 +23,8 @@ export default function EntryForm({ kind, entry, fixedJobId, onSaved, onCancel }
   const jobs = useLoad('/jobs');
   const income = kind === 'income';
   const name = income ? 'Income' : 'Expense';
+  const isAdvance = entry?.category === 'Advance';
+  const categories = isAdvance ? ['Advance'] : CATEGORIES[kind];
   const form = useForm({
     amount: fromCents(entry?.amountCents),
     date: entry?.date ?? today(),
@@ -59,17 +62,17 @@ export default function EntryForm({ kind, entry, fixedJobId, onSaved, onCancel }
         label={income ? 'Type' : 'Category'}
         as="select"
         placeholder="Choose one"
-        options={CATEGORIES[kind]}
+        options={categories.map((c) => [c, categoryName(c)])}
         {...form.bind('category')}
       />
       <Field
         // Drawn again once the jobs arrive, so the chosen job shows.
         key={jobs.data ? 'ready' : 'loading'}
-        label="Job"
+        label="Task"
         as="select"
-        placeholder={jobs.data ? 'No job' : 'Loading jobs…'}
+        placeholder={jobs.data ? 'No task' : 'Loading tasks…'}
         options={(jobs.data ?? []).map((j) => [j._id, jobLabel(j)])}
-        disabled={Boolean(fixedJobId)}
+        disabled={Boolean(fixedJobId) || isAdvance}
         {...form.bind('jobId')}
       />
       <Field label="Note" {...form.bind('note')} />

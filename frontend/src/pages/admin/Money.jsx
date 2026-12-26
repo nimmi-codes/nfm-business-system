@@ -6,7 +6,7 @@ import Modal from '../../components/Modal.jsx';
 import { PageHeader, Section, StatCard } from '../../components/Page.jsx';
 import { Loaded } from '../../components/States.jsx';
 import useLoad from '../../components/useLoad.js';
-import { rupees, showDate, today } from '../../format.js';
+import { categoryName, rupees, showDate, today } from '../../format.js';
 
 const monthName = (month) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -34,7 +34,7 @@ export default function Money() {
         chip="Management"
         title={
           <>
-            Money in and <em>out</em>
+            <em>Finance</em>
           </>
         }
         actions={
@@ -96,7 +96,7 @@ export default function Money() {
                     {data.biggestExpenses.map((e) => (
                       <li key={e._id}>
                         <span>
-                          {e.category}
+                          {categoryName(e.category)}
                           {e.note && ` – ${e.note}`} <small>{showDate(e.date)}</small>
                         </span>
                         <strong>{rupees(e.amountCents)}</strong>

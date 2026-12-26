@@ -4,12 +4,17 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 process.env.ADMIN_PASSWORD = 'test-only-owner-code';
 
 const { createApp } = await import('../src/app.js');
 const { resetLimiters } = await import('../src/routes/auth.js');
 const { User } = await import('../src/models.js');
+const { migrateJobs } = await import('../src/lib/migrate.js');
+const { backup, restore } = await import('../src/lib/backup.js');
 
 let mongo;
 let server;
@@ -120,7 +125,7 @@ test('customers, jobs and money add up', async () => {
   const job = {
     customerId: ids.customer,
     type: 'Repair',
-    status: 'Waiting',
+    taskDate: '2025-03-01',
     quotationCents: 5000000,
     staffIds: [ids.staff],
   };
@@ -129,14 +134,21 @@ test('customers, jobs and money add up', async () => {
   ids.job = j.data._id;
 
   const add = (body) => call('POST', '/money', { token: office, body: { date: '2025-03-10', ...body } });
-  for (const [kind, category] of [['income', 'Advance'], ['income', 'Balance'], ['expense', 'Parts for a job']]) {
+  for (const [kind, category] of [['income', 'Balance'], ['expense', 'Parts for a job']]) {
     const res = await add({ kind, category, amountCents: 100 });
-    assert.equal(res.data.errors.jobId, 'Choose the job this is for', category);
+    assert.equal(res.data.errors.jobId, 'Choose the task this is for', category);
   }
   assert.ok((await add({ kind: 'expense', category: 'Fuel', amountCents: 10.5 })).data.errors.amountCents);
   assert.ok((await add({ kind: 'income', category: 'Other', amountCents: 100, date: '2999-01-01' })).data.errors.date);
 
-  await add({ kind: 'income', category: 'Advance', amountCents: 2000000, jobId: ids.job });
+  for (const [name, body] of [['quotation'], ['approval'], ['advance', { type: 'got', amountCents: 2000000 }]]) {
+    assert.equal((await call('POST', `/jobs/${ids.job}/steps/${name}`, { token: office, body: body ?? {} })).status, 200, name);
+  }
+  const { entries: [advance] } = (await call('GET', `/jobs/${ids.job}`, { token: office })).data;
+  await call('PUT', `/money/${advance._id}`, {
+    token: office,
+    body: { category: 'Advance', amountCents: 2000000, date: '2025-03-10', jobId: ids.job },
+  });
   await add({ kind: 'expense', category: 'Parts for a job', amountCents: 750050, jobId: ids.job });
   await add({ kind: 'expense', category: 'Fuel', amountCents: 250000 });
 
@@ -161,12 +173,102 @@ test('customers, jobs and money add up', async () => {
   assert.equal(history.payments.length, 1);
 });
 
-test('Finished needs a finish date and hours', async () => {
-  const set = (body) => call('PATCH', `/jobs/${ids.job}/status`, { token: office, body });
-  const missing = await set({ status: 'Finished' });
-  assert.deepEqual(Object.keys(missing.data.errors).sort(), ['finishDate', 'hoursSpent']);
-  const done = await set({ status: 'Finished', finishDate: '2025-03-12', hoursSpent: 5.5 });
-  assert.equal(done.data.status, 'Finished');
+test('the road opens in order and saves each date', async () => {
+  const step = (name, body, token = office, id = ids.job) => call('POST', `/jobs/${id}/steps/${name}`, { token, body: body ?? {} });
+  const now = (res) => res.data.currentStep;
+  // The task already has an advance entered from earlier, so use a new one.
+  const made = await call('POST', '/jobs', {
+    token: office,
+    body: { customerId: ids.customer, type: 'Service', taskDate: '2025-03-01', quotationCents: 1000000 },
+  });
+  const id = made.data._id;
+  assert.equal(made.data.taskNo, 2, 'IDs go up');
+  assert.equal((await step('approval', {}, office, id)).status, 409, 'approval before quotation');
+  assert.equal((await step('quotation', {}, worker, id)).status, 403, 'technical staff cannot mark');
+
+  let res = await step('quotation', {}, office, id);
+  assert.equal(res.data.taskCode, 'T-0002');
+  assert.equal(now(res), 'Approval waiting');
+  assert.match(res.data.steps[1].date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(now(await step('approval', {}, office, id)), 'Advance waiting');
+  assert.equal((await step('work', {}, office, id)).status, 409, 'no work before the advance step');
+
+  assert.ok((await step('advance', { type: 'got' }, office, id)).data.errors.amountCents);
+  assert.ok((await step('advance', { type: 'got', amountCents: 2000000 }, office, id)).data.errors.amountCents);
+  res = await step('advance', { type: 'got', amountCents: 300000 }, office, id);
+  assert.equal(now(res), 'Ready to start work');
+  assert.equal(res.data.balanceCents, 700000);
+  assert.equal((await step('advance', { type: 'got', amountCents: 1 }, office, id)).status, 409, 'not counted twice');
+
+  const one = await call('GET', `/jobs/${id}`, { token: office });
+  assert.equal(one.data.entries.length, 1);
+  assert.equal(one.data.entries[0].category, 'Advance');
+  const typed = await call('POST', '/money', {
+    token: office,
+    body: { kind: 'income', category: 'Advance', amountCents: 5, date: '2025-03-02', jobId: id },
+  });
+  assert.equal(typed.status, 400, 'an advance cannot be typed again in Finance');
+
+  res = await call('PATCH', `/jobs/${id}/steps/advance`, { token: office, body: { date: '2025-03-05' } });
+  assert.equal(res.data.steps[3].date, '2025-03-05');
+  assert.equal((await call('GET', `/jobs/${id}`, { token: office })).data.entries[0].date, '2025-03-05');
+
+  assert.equal(now(await step('work', {}, office, id)), 'Work in progress');
+  res = await step('finished', {}, office, id);
+  assert.equal(now(res), 'Balance waiting');
+  assert.equal(res.data.status, 'Finished');
+
+  const unmark = (name, token) => call('DELETE', `/jobs/${id}/steps/${name}`, { token });
+  assert.equal((await unmark('work', office)).status, 409, 'latest step first');
+  assert.equal((await unmark('finished', office)).status, 200);
+  assert.equal((await unmark('work', office)).status, 200);
+  assert.equal((await unmark('advance', office)).status, 403, 'removing money is owner only');
+  res = await unmark('advance', owner);
+  assert.equal(res.data.receivedCents, 0);
+  assert.equal(now(res), 'Advance waiting');
+
+  res = await step('advance', { type: 'none' }, office, id);
+  assert.equal(now(res), 'Ready to start work');
+  assert.equal((await call('GET', `/jobs/${id}`, { token: office })).data.entries.length, 0);
+
+  res = await call('PATCH', `/jobs/${id}/cancel`, { token: office, body: { cancelled: true } });
+  assert.equal(now(res), 'Cancelled');
+  assert.equal((await step('work', {}, office, id)).status, 409);
+  res = await call('PATCH', `/jobs/${id}/cancel`, { token: office, body: { cancelled: false } });
+  assert.equal(now(res), 'Ready to start work');
+
+  assert.equal((await call('DELETE', `/jobs/${id}`, { token: owner })).status, 204);
+  const next = await call('GET', '/jobs/next-id', { token: office });
+  assert.equal(next.data.taskCode, 'T-0003', 'a deleted ID is not used again');
+});
+
+test('old jobs move to the road without guessing, and a backup can be restored', async () => {
+  const { insertedId } = await mongoose.connection.db.collection('jobs').insertOne({
+    customerId: new mongoose.Types.ObjectId(ids.customer),
+    type: 'Repair',
+    status: 'Finished',
+    quotationCents: 100,
+    startDate: '2025-02-01',
+    finishDate: '2025-02-03',
+    staffIds: [],
+    createdAt: new Date('2025-01-31T20:00:00Z'),
+  });
+  assert.equal((await migrateJobs()).moved, 1);
+  assert.equal((await migrateJobs()).moved, 0, 'safe to run twice');
+
+  const { job } = (await call('GET', `/jobs/${insertedId}`, { token: office })).data;
+  assert.equal(job.taskDate, '2025-02-01', 'the day it was added, in Sri Lanka');
+  assert.deepEqual(job.steps.map((s) => s.done), [true, false, false, false, true, true, false]);
+  assert.equal(job.currentStep, 'Balance waiting');
+
+  const folder = await mkdtemp(join(tmpdir(), 'nfm-'));
+  const saved = await backup(mongoose.connection.db, folder);
+  await mongoose.connection.db.collection('jobs').deleteMany({});
+  assert.deepEqual(await restore(mongoose.connection.db, folder), saved);
+  const back = await mongoose.connection.db.collection('jobs').findOne({ _id: insertedId });
+  assert.equal(back.createdAt.toISOString(), '2025-01-31T20:00:00.000Z');
+  await mongoose.connection.db.collection('jobs').deleteOne({ _id: insertedId });
+  await rm(folder, { recursive: true });
 });
 
 test('only the owner deletes, and linked records are kept', async () => {

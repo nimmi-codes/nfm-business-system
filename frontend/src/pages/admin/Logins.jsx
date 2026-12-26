@@ -4,13 +4,13 @@ import Badge from '../../components/Badge.jsx';
 import { useConfirm } from '../../components/Confirm.jsx';
 import { Field, FormBody, useForm } from '../../components/Form.jsx';
 import Modal from '../../components/Modal.jsx';
-import { PageHeader, Section } from '../../components/Page.jsx';
+import { PageHeader } from '../../components/Page.jsx';
 import { Loaded } from '../../components/States.jsx';
 import Table from '../../components/Table.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import useDelete from '../../components/useDelete.js';
 import useLoad from '../../components/useLoad.js';
-import { showDate, today } from '../../format.js';
+import { today } from '../../format.js';
 
 const ROLE_NAMES = { owner: 'Owner', office_staff: 'Office staff', staff: 'Staff' };
 const NEW = 'new';
@@ -51,30 +51,10 @@ function ApproveForm({ account, freeStaff, onDone, onCancel }) {
   );
 }
 
-function StaffForm({ onDone, onCancel }) {
-  const form = useForm({ name: '', phone: '', startDate: today() });
-  return (
-    <FormBody
-      form={form}
-      saveLabel="Save Staff"
-      onCancel={onCancel}
-      onSubmit={async (values) => {
-        await api('/staff', { method: 'POST', body: values });
-        onDone('Staff saved');
-      }}
-    >
-      <Field label="Name" {...form.bind('name')} />
-      <Field label="Phone" type="tel" {...form.bind('phone')} />
-      <Field label="Start date" type="date" {...form.bind('startDate')} />
-    </FormBody>
-  );
-}
-
 export default function Logins() {
   const users = useLoad('/users');
   const staff = useLoad('/staff');
   const [approving, setApproving] = useState(null);
-  const [addingStaff, setAddingStaff] = useState(false);
   const toast = useToast();
   const remove = useDelete();
   const ask = useConfirm();
@@ -85,7 +65,6 @@ export default function Logins() {
   };
   const done = (message) => {
     setApproving(null);
-    setAddingStaff(false);
     toast(message);
     reload();
   };
@@ -172,27 +151,6 @@ export default function Logins() {
                   ]}
                 />
 
-                <Section
-                  title="Staff records"
-                  actions={
-                    <button type="button" className="btn" onClick={() => setAddingStaff(true)}>
-                      Add Staff
-                    </button>
-                  }
-                >
-                  <Modal open={addingStaff} title="New staff record" onClose={() => setAddingStaff(false)}>
-                    <StaffForm onDone={done} onCancel={() => setAddingStaff(false)} />
-                  </Modal>
-                  <Table
-                    empty="No staff yet"
-                    rows={staffList}
-                    columns={[
-                      { label: 'Name', render: (s) => s.name },
-                      { label: 'Phone', render: (s) => s.phone || '—' },
-                      { label: 'Start date', render: (s) => showDate(s.startDate) },
-                    ]}
-                  />
-                </Section>
               </>
             )}
           </Loaded>

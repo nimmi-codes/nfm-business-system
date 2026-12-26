@@ -21,7 +21,7 @@ export default function Portal() {
       <h1>
         Hello, <em>{user.name}</em>
       </h1>
-      <p>Your account is ready. Your attendance, jobs and things will appear here soon.</p>
+      <p>Your account is ready. Your attendance, tasks and things will appear here soon.</p>
     </div>
   );
 }

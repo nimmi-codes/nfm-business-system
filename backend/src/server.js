@@ -1,6 +1,6 @@
 import 'dotenv/config';
-import mongoose from 'mongoose';
 import { createApp } from './app.js';
+import { connectDb } from './lib/db.js';
 
 const missing = ['MONGO_URI', 'PORT', 'ADMIN_PASSWORD'].filter((name) => !process.env[name]);
 if (missing.length) {
@@ -9,10 +9,9 @@ if (missing.length) {
 }
 
 try {
-  // The records always live in the "nfm" database, whatever the link says.
-  await mongoose.connect(process.env.MONGO_URI, { dbName: 'nfm' });
-} catch (err) {
-  console.error('Could not connect to MongoDB:', err.message);
+  await connectDb(process.env.MONGO_URI);
+} catch {
+  console.error('Check your internet connection, then press Ctrl + C and run npm run dev again.');
   process.exit(1);
 }
 

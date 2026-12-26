@@ -1,8 +1,8 @@
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { homeFor, isManager, useAuth } from './auth.jsx';
 import Background from './components/Background.jsx';
-import { AdminLayout, StaffLayout } from './components/Layout.jsx';
+import { PortalLayout } from './components/Layout.jsx';
 import { scrollTop, usePageMotion } from './components/motion.js';
 import { ErrorBox, Loading } from './components/States.jsx';
 import Landing from './pages/Landing.jsx';
@@ -14,6 +14,7 @@ import JobPage from './pages/admin/JobPage.jsx';
 import Customers from './pages/admin/Customers.jsx';
 import CustomerPage from './pages/admin/CustomerPage.jsx';
 import Money from './pages/admin/Money.jsx';
+import Staff from './pages/admin/Staff.jsx';
 import Logins from './pages/admin/Logins.jsx';
 
 // Decides who may see a page. The backend checks the role again on every request.
@@ -44,11 +45,17 @@ function Guard({ allow }) {
   return <Outlet />;
 }
 
+// Keeps old /admin/jobs/... links working.
+function OldTaskLink() {
+  const { id } = useParams();
+  return <Navigate to={`/admin/tasks/${id}`} replace />;
+}
+
 export default function App() {
   const location = useLocation();
   const motionProps = usePageMotion();
-  // Inside a portal the nav stays put, so the whole screen only fades when leaving it.
-  const section = location.pathname.match(/^\/(admin|app)(\/|$)/)?.[1] ?? location.pathname;
+  // /admin and /app share one nav bar, so it stays put when moving between them.
+  const section = /^\/(admin|app)(\/|$)/.test(location.pathname) ? 'portal' : location.pathname;
 
   return (
     <>
@@ -62,21 +69,23 @@ export default function App() {
               <Route path="/signup" element={<Signup />} />
             </Route>
             <Route element={<Guard allow="user" />}>
-              <Route path="/app" element={<StaffLayout />}>
-                <Route index element={<Portal />} />
-              </Route>
-            </Route>
-            <Route element={<Guard allow="manager" />}>
-              <Route path="/admin" element={<AdminLayout />}>
-                {/* The Dashboard comes in step 3. Until then the portal opens on Jobs. */}
-                <Route index element={<Navigate to="jobs" replace />} />
-                <Route path="jobs" element={<Jobs />} />
-                <Route path="jobs/:id" element={<JobPage />} />
-                <Route path="customers" element={<Customers />} />
-                <Route path="customers/:id" element={<CustomerPage />} />
-                <Route path="money" element={<Money />} />
-                <Route element={<Guard allow="owner" />}>
-                  <Route path="logins" element={<Logins />} />
+              <Route element={<PortalLayout />}>
+                <Route path="/app" element={<Portal />} />
+                <Route path="/admin" element={<Guard allow="manager" />}>
+                  {/* The Dashboard is not built yet, so the portal opens on Tasks. */}
+                  <Route index element={<Navigate to="tasks" replace />} />
+                  <Route path="tasks" element={<Jobs />} />
+                  <Route path="tasks/:id" element={<JobPage />} />
+                  <Route path="finance" element={<Money />} />
+                  <Route path="staff" element={<Staff />} />
+                  <Route path="customers" element={<Customers />} />
+                  <Route path="customers/:id" element={<CustomerPage />} />
+                  <Route element={<Guard allow="owner" />}>
+                    <Route path="logins" element={<Logins />} />
+                  </Route>
+                  <Route path="jobs" element={<Navigate to="/admin/tasks" replace />} />
+                  <Route path="jobs/:id" element={<OldTaskLink />} />
+                  <Route path="money" element={<Navigate to="/admin/finance" replace />} />
                 </Route>
               </Route>
             </Route>

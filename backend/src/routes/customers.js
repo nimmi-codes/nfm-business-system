@@ -29,7 +29,7 @@ router.post('/', async (req, res) => {
 
 router.get('/:id', async (req, res) => {
   const customer = await findOr404(Customer, req.params.id, 'Customer');
-  const jobs = await Job.find({ customerId: customer._id }).sort({ createdAt: -1 });
+  const jobs = await Job.find({ customerId: customer._id }).sort({ taskNo: -1, createdAt: -1 });
   const payments = await Entry.find({ kind: 'income', jobId: { $in: jobs.map((j) => j._id) } })
     .sort({ date: -1, createdAt: -1 })
     .populate('jobId', 'type details');
@@ -46,7 +46,7 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', requireOwner, async (req, res) => {
   const customer = await findOr404(Customer, req.params.id, 'Customer');
   if (await Job.exists({ customerId: customer._id })) {
-    throw new HttpError(409, 'This customer has jobs, so it cannot be deleted');
+    throw new HttpError(409, 'This customer has tasks, so it cannot be deleted');
   }
   await customer.deleteOne();
   res.status(204).end();
