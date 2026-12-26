@@ -18,10 +18,6 @@ export function toCents(text) {
 export const fromCents = (cents) =>
   cents === null || cents === undefined ? '' : (cents / 100).toFixed(2).replace(/\.00$/, '');
 
-export const toNumber = (text) => {
-  if (String(text).trim() === '') return null;
-  return Number.isFinite(Number(text)) ? Number(text) : text;
-};
 
 export const showDate = (value) =>
   value
@@ -44,3 +40,11 @@ export function balanceText(cents) {
 
 // Saved records keep the old word "job". On screen it is "task".
 export const categoryName = (category) => (category === 'Parts for a job' ? 'Parts for a task' : category);
+
+// 210 -> "3 h 30 min"
+export function duration(minutes) {
+  if (!minutes) return '0 h';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ');
+}

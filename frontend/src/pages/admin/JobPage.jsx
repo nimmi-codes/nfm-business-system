@@ -12,16 +12,16 @@ import Modal from '../../components/Modal.jsx';
 import { PageHeader, Progress, Section, StatCard } from '../../components/Page.jsx';
 import Road from '../../components/Road.jsx';
 import { Loaded } from '../../components/States.jsx';
+import WorkDays, { DayForm, isMissingTime, totalMinutes, workerNames } from '../../components/WorkDays.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import useDelete from '../../components/useDelete.js';
 import useLoad from '../../components/useLoad.js';
-import { balanceText, rupees, showDate, toCents, today } from '../../format.js';
+import { balanceText, duration, rupees, showDate, toCents, today } from '../../format.js';
 
 const MARKED = {
   quotation: 'Quotation marked as sent',
   approval: 'Approval marked as received',
   advance: 'Advance saved',
-  work: 'Work started',
   finished: 'Task finished',
 };
 
@@ -75,12 +75,15 @@ export default function JobPage() {
   const toast = useToast();
   const remove = useDelete();
   const ask = useConfirm();
-  // What is open: null, 'edit', 'advance', { step } to change a date, or { kind, entry }
+  // What is open: null, 'edit', 'advance', { step } to change a date, { day } for a work day, or { kind, entry }
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const close = () => setOpen(null);
   const entryOpen = open?.kind ? open : null;
   const dateOpen = open?.step ?? null;
+  const dayOpen = open && typeof open === 'object' && 'day' in open ? open : null;
+  // The work day that still needs its time, after "Mark as Finished" was clicked.
+  const [missing, setMissing] = useState(null);
 
   const done = (message) => {
     close();
@@ -101,10 +104,26 @@ export default function JobPage() {
     }
   };
 
+  // Points at the first day without time. Returns true if there is one.
+  const askForTime = (days) => {
+    const index = days.findIndex(isMissingTime);
+    if (index < 0) return false;
+    const day = days[index];
+    setMissing(day._id);
+    toast(`Enter the time for Day ${index + 1} and click Save Time first`, true);
+    const card = document.getElementById(`day-${day._id}`);
+    card?.scrollIntoView({ block: 'center' });
+    [...(card?.querySelectorAll('input') ?? [])].find((input) => !input.value)?.focus({ preventScroll: true });
+    return true;
+  };
+
   const mark = async (step) => {
     if (step.key === 'advance') return setOpen('advance');
-    if (step.key === 'finished' && !(await ask({ message: 'Mark this task as finished?', yes: 'Mark as Finished' }))) {
-      return;
+    if (step.key === 'work') return setOpen({ day: null });
+    if (step.key === 'finished') {
+      if (askForTime(load.data.job.workDays)) return;
+      setMissing(null);
+      if (!(await ask({ message: 'Mark this task as finished?', yes: 'Mark as Finished' }))) return;
     }
     send(`/jobs/${id}/steps/${step.key}`, { method: 'POST', body: {} }, MARKED[step.key]);
   };
@@ -166,6 +185,11 @@ export default function JobPage() {
           <Modal open={Boolean(dateOpen)} title={dateOpen ? `Date: ${dateOpen.label}` : ''} onClose={close}>
             {dateOpen && <DateForm jobId={id} step={dateOpen} onCancel={close} onSaved={() => done('Date saved')} />}
           </Modal>
+          <Modal open={Boolean(dayOpen)} title={dayOpen?.day ? 'Edit work day' : 'Add work day'} onClose={close}>
+            {dayOpen && (
+              <DayForm jobId={id} day={dayOpen.day} onCancel={close} onSaved={() => done('Work day saved')} />
+            )}
+          </Modal>
           <Modal open={Boolean(entryOpen)} title={entryTitle(entryOpen)} onClose={close}>
             {entryOpen && (
               <EntryForm
@@ -189,6 +213,20 @@ export default function JobPage() {
               onUnmark={unmark}
             />
           </Section>
+
+          {(job.steps[3].done || job.steps[4].done) && (
+            <WorkDays
+              job={job}
+              isOwner={user.role === 'owner'}
+              highlight={missing}
+              onAdd={() => setOpen({ day: null })}
+              onEdit={(day) => setOpen({ day })}
+              onChanged={() => {
+                setMissing(null);
+                load.reload();
+              }}
+            />
+          )}
 
           <div className="stats">
             <StatCard label="Price" value={rupees(job.priceCents)} />
@@ -218,13 +256,22 @@ export default function JobPage() {
                 <Badge value={job.currentStep} />
               </dd>
               <dt>Staff</dt>
-              <dd>{job.staffIds.map((s) => s.name).join(', ') || '—'}</dd>
+              {/* Older tasks have staff and hours that were typed on the task itself. */}
+              <dd>
+                {(job.workDays.length ? workerNames(job.workDays) : job.staffIds.map((s) => s.name)).join(', ') || '—'}
+              </dd>
               <dt>Quotation</dt>
               <dd>{rupees(job.quotationCents)}</dd>
               <dt>Invoice</dt>
               <dd>{rupees(job.invoiceCents)}</dd>
-              <dt>Hours spent</dt>
-              <dd>{job.hoursSpent ?? '—'}</dd>
+              <dt>Time spent</dt>
+              <dd>
+                {job.workDays.length
+                  ? duration(totalMinutes(job.workDays))
+                  : job.hoursSpent
+                    ? `${job.hoursSpent} h`
+                    : '—'}
+              </dd>
               <dt>Warranty until</dt>
               <dd>{showDate(job.warrantyUntil)}</dd>
             </dl>

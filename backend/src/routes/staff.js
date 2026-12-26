@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { Staff } from '../models.js';
 import { reader } from '../lib/validate.js';
+import { officeStaffIds } from '../lib/technical.js';
 
-// Only what step 1 needs. The Staff tab comes in step 5.
 const router = Router();
 
 export function readStaff(body) {
@@ -17,7 +17,8 @@ export function readStaff(body) {
 }
 
 router.get('/', async (req, res) => {
-  res.json(await Staff.find().sort({ name: 1 }));
+  const [staff, office] = await Promise.all([Staff.find().sort({ name: 1 }), officeStaffIds()]);
+  res.json(staff.map((s) => ({ ...s.toJSON(), technical: !office.has(String(s._id)) })));
 });
 
 router.post('/', async (req, res) => {

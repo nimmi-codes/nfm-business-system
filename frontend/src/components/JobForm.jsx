@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { fromCents, toCents, toNumber, today } from '../format.js';
+import { fromCents, toCents, today } from '../format.js';
 import Combobox from './Combobox.jsx';
 import CustomerForm from './CustomerForm.jsx';
 import { Field, FormBody, useForm } from './Form.jsx';
@@ -10,7 +10,7 @@ import useLoad from './useLoad.js';
 
 export const JOB_TYPES = ['Repair', 'Installation', 'Service'];
 
-function Fields({ job, next, customers: saved, staff, onSaved, onCancel }) {
+function Fields({ job, next, customers: saved, onSaved, onCancel }) {
   const form = useForm({
     taskDate: job?.taskDate ?? next?.date ?? today(),
     customerId: job?.customerId?._id ?? '',
@@ -18,8 +18,6 @@ function Fields({ job, next, customers: saved, staff, onSaved, onCancel }) {
     details: job?.details ?? '',
     quotation: fromCents(job?.quotationCents),
     invoice: fromCents(job?.invoiceCents),
-    staffIds: job?.staffIds.map((s) => s._id) ?? [],
-    hoursSpent: job?.hoursSpent ?? '',
     warrantyUntil: job?.warrantyUntil ?? '',
   });
   const { values, errors } = form;
@@ -27,12 +25,11 @@ function Fields({ job, next, customers: saved, staff, onSaved, onCancel }) {
   // The name typed in the drop-down, while "Add new customer" is open.
   const [newName, setNewName] = useState(null);
 
-  const save = async ({ quotation, invoice, hoursSpent, ...rest }) => {
+  const save = async ({ quotation, invoice, ...rest }) => {
     const body = {
       ...rest,
       quotationCents: toCents(quotation),
       invoiceCents: toCents(invoice),
-      hoursSpent: toNumber(hoursSpent),
     };
     try {
       const result = await api(job ? `/jobs/${job._id}` : '/jobs', { method: job ? 'PUT' : 'POST', body });
@@ -46,12 +43,6 @@ function Fields({ job, next, customers: saved, staff, onSaved, onCancel }) {
       throw err;
     }
   };
-
-  const toggleStaff = (id) =>
-    form.set(
-      'staffIds',
-      values.staffIds.includes(id) ? values.staffIds.filter((x) => x !== id) : [...values.staffIds, id],
-    );
 
   return (
     <>
@@ -72,19 +63,7 @@ function Fields({ job, next, customers: saved, staff, onSaved, onCancel }) {
         <Field label="Title (what is the work?)" {...form.bind('details')} />
         <Field label="Quotation total (Rs.)" inputMode="decimal" {...form.bind('quotation')} />
         <Field label="Invoice total (Rs.)" inputMode="decimal" {...form.bind('invoice')} />
-        <Field label="Hours spent" inputMode="decimal" {...form.bind('hoursSpent')} />
         <Field label="Warranty until" type="date" {...form.bind('warrantyUntil')} />
-        <fieldset className="field wide">
-          <legend>Staff on this task</legend>
-          {staff.length === 0 && <small>No staff yet. Add staff on the Staff tab.</small>}
-          {staff.map((s) => (
-            <label key={s._id} className="check">
-              <input type="checkbox" checked={values.staffIds.includes(s._id)} onChange={() => toggleStaff(s._id)} />
-              {s.name}
-            </label>
-          ))}
-          {errors.staffIds && <p className="field-error">{errors.staffIds}</p>}
-        </fieldset>
       </FormBody>
 
       {/* Outside the task form, so saving a customer does not also save the task. */}
@@ -110,11 +89,6 @@ function NewJobForm(props) {
 
 export default function JobForm(props) {
   const customers = useLoad('/customers');
-  const staff = useLoad('/staff');
   const Inner = props.job ? Fields : NewJobForm;
-  return (
-    <Loaded load={customers}>
-      {(c) => <Loaded load={staff}>{(s) => <Inner {...props} customers={c} staff={s} />}</Loaded>}
-    </Loaded>
-  );
+  return <Loaded load={customers}>{(c) => <Inner {...props} customers={c} />}</Loaded>;
 }

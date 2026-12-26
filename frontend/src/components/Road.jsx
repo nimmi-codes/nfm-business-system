@@ -5,7 +5,7 @@ const BUTTONS = {
   quotation: 'Mark Quotation Sent',
   approval: 'Mark Approval Received',
   advance: 'Mark Advance Received',
-  work: 'Start Work',
+  work: 'Add Work Day',
   finished: 'Mark as Finished',
 };
 const NOT_DONE = { quotation: 'Not sent', approval: 'Not yet', advance: 'Not yet', balance: 'Not yet' };
@@ -24,8 +24,11 @@ export default function Road({ job, isOwner, busy, onMark, onNoAdvance, onDate, 
           // A step can be marked when the one before it is done.
           const canMark = !cancelled && !step.done && BUTTONS[step.key] && (i === 1 || steps[i - 1].done);
           // Only the latest marked step can be unmarked.
+          // With work days, the start date comes from them.
+          const fromDays = step.key === 'work' && job.workDays.length > 0;
           const canUnmark =
             !cancelled &&
+            !fromDays &&
             step.done &&
             BUTTONS[step.key] &&
             !steps.slice(i + 1).some((s) => s.done && s.key !== 'balance') &&
@@ -62,7 +65,7 @@ export default function Road({ job, isOwner, busy, onMark, onNoAdvance, onDate, 
                     No Advance Needed
                   </button>
                 )}
-                {!cancelled && step.done && BUTTONS[step.key] && (
+                {!cancelled && !fromDays && step.done && BUTTONS[step.key] && (
                   <button type="button" className="btn btn-small" onClick={() => onDate(step)}>
                     Change date
                   </button>

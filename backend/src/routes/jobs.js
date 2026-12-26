@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { Customer, Job, Entry, Staff, JOB_TYPES } from '../models.js';
+import { Customer, Job, Entry, JOB_TYPES } from '../models.js';
 import { reader, findOr404, isId, HttpError } from '../lib/validate.js';
 import { withTotals } from '../lib/money.js';
 import { statusOf, taskCode } from '../lib/road.js';
 import { nextTaskNo, peekTaskNo } from '../lib/taskNo.js';
 import { today } from '../lib/dates.js';
 import { requireOwner } from '../middleware/auth.js';
+import workDayRoutes from './workDays.js';
 
 const router = Router();
 
@@ -19,22 +20,8 @@ async function readJob(body = {}) {
     invoiceCents: read.cents('invoiceCents'),
     warrantyUntil: read.date('warrantyUntil'),
     taskDate: read.date('taskDate', { label: 'the date', required: true }),
-    hoursSpent: null,
   };
   if (data.taskDate && data.taskDate > today()) read.fail('taskDate', 'This date is in the future');
-
-  if (body.hoursSpent !== undefined && body.hoursSpent !== null && body.hoursSpent !== '') {
-    if (typeof body.hoursSpent !== 'number' || !(body.hoursSpent >= 0 && body.hoursSpent <= 10000)) {
-      read.fail('hoursSpent', 'Enter a correct number of hours');
-    }
-    data.hoursSpent = body.hoursSpent;
-  }
-
-  const staffIds = Array.isArray(body.staffIds) ? [...new Set(body.staffIds)] : [];
-  if (!staffIds.every(isId) || (await Staff.countDocuments({ _id: { $in: staffIds } })) !== staffIds.length) {
-    read.fail('staffIds', 'Choose staff from the list');
-  }
-  data.staffIds = staffIds;
 
   if (data.customerId && isId(data.customerId) && !(await Customer.exists({ _id: data.customerId }))) {
     read.fail('customerId', 'Choose a customer');
@@ -43,7 +30,8 @@ async function readJob(body = {}) {
   return data;
 }
 
-const fill = (query) => query.populate('customerId', 'name').populate('staffIds', 'name');
+const fill = (query) =>
+  query.populate('customerId', 'name').populate('staffIds', 'name').populate('workDays.people.staffId', 'name');
 
 router.get('/', async (req, res) => {
   const jobs = await fill(Job.find().sort({ taskNo: -1, createdAt: -1 }));
@@ -64,6 +52,7 @@ router.post('/', async (req, res) => {
 async function view(id) {
   const job = await fill(Job.findById(id));
   const [withMoney] = await withTotals([job]);
+  withMoney.workDays.sort((a, b) => a.date.localeCompare(b.date));
   return withMoney;
 }
 
@@ -80,6 +69,8 @@ router.put('/:id', async (req, res) => {
   await job.save();
   res.json(job);
 });
+
+router.use('/:id/days', workDayRoutes(view));
 
 // ---- The road ----
 
@@ -155,10 +146,14 @@ router.post('/:id/steps/:step', async (req, res) => {
       throw err;
     }
   } else if (step === 'work') {
-    await set('road.work', true);
-    await Job.updateOne({ _id: job._id }, { $set: { startDate: job.startDate ?? today() } });
+    throw new HttpError(409, 'Add a work day to start the work');
   } else {
-    if (job.startDate && job.startDate > today()) throw new HttpError(409, 'The start date is in the future');
+    if (!job.workDays.length) throw new HttpError(409, 'Add a work day first');
+    const missing = job.workDays
+      .map((day) => day)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .findIndex((day) => !day.people.length || day.people.some((p) => !p.minutes));
+    if (missing >= 0) throw new HttpError(409, `Enter the time for Day ${missing + 1} first`);
     await set('road.finished', true);
     await Job.updateOne({ _id: job._id }, { $set: { finishDate: today() } });
   }
@@ -180,6 +175,12 @@ router.patch('/:id/steps/:step', async (req, res) => {
   if (date && step === 'work' && job.finishDate && date > job.finishDate) {
     read.fail('date', 'This is after the finish date');
   }
+  if (step === 'work' && job.workDays.length) {
+    throw new HttpError(409, 'Change the date of the first work day instead');
+  }
+  if (date && step === 'finished' && job.workDays.some((d) => d.date > date)) {
+    read.fail('date', 'There is a work day after this date');
+  }
   read.check();
 
   if (step === 'work') job.startDate = date;
@@ -200,6 +201,7 @@ router.delete('/:id/steps/:step', async (req, res) => {
   if (!isDone(job, step)) throw new HttpError(409, 'This step is not marked');
   const later = STEPS.slice(STEPS.indexOf(step) + 1).find((s) => isDone(job, s));
   if (later) throw new HttpError(409, `Unmark "${LABELS[later]}" first`);
+  if (step === 'work' && job.workDays.length) throw new HttpError(409, 'Remove the work days first');
 
   if (step === 'advance' && job.road.advance.state === 'got') {
     // Unmarking removes the money from Finance, and only the owner deletes records.

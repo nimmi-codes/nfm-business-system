@@ -50,8 +50,15 @@ const customerSchema = new Schema(
 // A step that was marked, and the day it happened.
 const mark = { done: Boolean, date: String };
 
+// One day of work on a task, and how long each person worked (minutes; null = not entered yet).
+const workDaySchema = new Schema({
+  date: { type: String, required: true },
+  people: [{ _id: false, staffId: ref('Staff'), minutes: { type: Number, default: null } }],
+});
+
 const jobSchema = new Schema(
   {
+    workDays: [workDaySchema],
     taskNo: { type: Number },
     taskDate: { type: String, default: null }, // YYYY-MM-DD
     road: {

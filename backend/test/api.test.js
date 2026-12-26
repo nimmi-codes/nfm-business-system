@@ -13,6 +13,7 @@ process.env.ADMIN_PASSWORD = 'test-only-owner-code';
 const { createApp } = await import('../src/app.js');
 const { resetLimiters } = await import('../src/routes/auth.js');
 const { User } = await import('../src/models.js');
+const { today } = await import('../src/lib/dates.js');
 const { migrateJobs } = await import('../src/lib/migrate.js');
 const { backup, restore } = await import('../src/lib/backup.js');
 
@@ -213,15 +214,54 @@ test('the road opens in order and saves each date', async () => {
   assert.equal(res.data.steps[3].date, '2025-03-05');
   assert.equal((await call('GET', `/jobs/${id}`, { token: office })).data.entries[0].date, '2025-03-05');
 
-  assert.equal(now(await step('work', {}, office, id)), 'Work in progress');
+  assert.equal((await step('work', {}, office, id)).status, 409, 'work starts with a work day');
+  assert.equal((await step('finished', {}, office, id)).status, 409, 'no work days yet');
+
+  // ids.staff belongs to the office account, so it is not technical.
+  const tech = async (name) => (await call('POST', '/staff', { token: office, body: { name } })).data._id;
+  const [sunil, ruwan] = [await tech('Sunil'), await tech('Ruwan')];
+  const listed = (await call('GET', '/staff', { token: office })).data;
+  assert.equal(listed.find((s) => s._id === ids.staff).technical, false);
+  assert.equal(listed.find((s) => s._id === sunil).technical, true);
+
+  const days = `/jobs/${id}/days`;
+  const addDay = (body, token = office) => call('POST', days, { token, body });
+  assert.equal((await addDay({ date: '2025-03-06', staffIds: [sunil] }, worker)).status, 403);
+  assert.ok((await addDay({ date: '2025-03-06', staffIds: [ids.staff] })).data.errors.staffIds, 'office staff');
+  assert.ok((await addDay({ date: '2025-03-06', staffIds: [] })).data.errors.staffIds);
+  assert.ok((await addDay({ date: '2999-01-01', staffIds: [sunil] })).data.errors.date);
+  await addDay({ date: '2025-03-08', staffIds: [sunil] });
+  res = await addDay({ date: '2025-03-06', staffIds: [sunil, ruwan] });
+  assert.equal(now(res), 'Work in progress');
+  assert.equal(res.data.startDate, '2025-03-06', 'start date is the first work day');
+  assert.deepEqual(res.data.workDays.map((d) => d.date), ['2025-03-06', '2025-03-08']);
+  assert.ok((await addDay({ date: '2025-03-06', staffIds: [sunil] })).data.errors.date, 'one day per date');
+
+  const [first, second] = res.data.workDays.map((d) => d._id);
+  const time = (day, times) => call('PUT', `${days}/${day}/time`, { token: office, body: { times } });
+  assert.ok((await time(first, [{ staffId: sunil, minutes: 1500 }])).data.errors[sunil]);
+  await time(first, [{ staffId: sunil, minutes: 210 }, { staffId: ruwan, minutes: 180 }]);
+  res = await step('finished', {}, office, id);
+  assert.equal(res.data.message, 'Enter the time for Day 2 first');
+  await time(second, [{ staffId: sunil, minutes: 60 }]);
   res = await step('finished', {}, office, id);
   assert.equal(now(res), 'Balance waiting');
   assert.equal(res.data.status, 'Finished');
 
+  assert.equal((await time(second, [])).status, 400, 'a finished task keeps its times');
+  assert.equal((await addDay({ date: today(), staffIds: [sunil] })).status, 201);
+  const extra = (await call('GET', `/jobs/${id}`, { token: office })).data.job.workDays.at(-1)._id;
+  assert.equal((await call('DELETE', `${days}/${extra}`, { token: office })).status, 200, 'an empty day');
+  assert.equal((await call('DELETE', `${days}/${second}`, { token: office })).status, 403);
+
   const unmark = (name, token) => call('DELETE', `/jobs/${id}/steps/${name}`, { token });
   assert.equal((await unmark('work', office)).status, 409, 'latest step first');
   assert.equal((await unmark('finished', office)).status, 200);
-  assert.equal((await unmark('work', office)).status, 200);
+  assert.equal((await unmark('work', office)).status, 409, 'remove the work days first');
+  assert.equal((await call('DELETE', `${days}/${second}`, { token: owner })).status, 200);
+  res = await call('DELETE', `${days}/${first}`, { token: owner });
+  assert.equal(res.data.startDate, null);
+  assert.equal(now(res), 'Ready to start work');
   assert.equal((await unmark('advance', office)).status, 403, 'removing money is owner only');
   res = await unmark('advance', owner);
   assert.equal(res.data.receivedCents, 0);

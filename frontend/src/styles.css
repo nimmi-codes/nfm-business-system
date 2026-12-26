@@ -393,3 +393,65 @@ fieldset.field { border: 0; padding: 0; margin-inline: 0; }
 .step-bar .progress span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width var(--normal); }
 .step-bar-numbers { font-size: 0.85rem; color: var(--muted); }
 .bar-note { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-2); }
+
+/* Choosing more than one person */
+.combobox-box { position: relative; }
+.chosen { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0 0 var(--space-2); padding: 0; }
+.chosen li { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0.15rem 0.3rem 0.15rem 0.75rem; border-radius: var(--pill); background: var(--glass-hover); border: 1px solid var(--line); }
+.chosen button { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.chosen button:hover { color: var(--danger); background: var(--glass); }
+.combobox-list .tick { display: inline-block; width: 1.6rem; color: var(--accent); }
+/* The list pushes the form down, so it is never cut off inside a pop-up. */
+.combobox-box .combobox-list { position: static; max-height: 200px; }
+
+/* Work days */
+.days { list-style: none; margin: 0; padding: 0; }
+.day { padding: var(--space-3); }
+.day.is-missing { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+.day-head, .day-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.day-head h3 { margin: 0; }
+.day-head h3 span { font-weight: 400; color: var(--muted); margin-left: var(--space-2); }
+.people { list-style: none; margin: var(--space-2) 0; padding: 0; }
+.people li { display: grid; grid-template-columns: minmax(100px, 1fr) auto minmax(120px, auto); align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line-soft); }
+.people .person { overflow-wrap: anywhere; }
+.people .time { display: inline-flex; gap: var(--space-3); }
+.people .time label { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); }
+.people .time input { width: 4.5rem; font: inherit; color: var(--text); background: var(--input); border: 1px solid rgba(255, 255, 255, 0.34); border-radius: var(--radius-small); padding: 0.35rem 0.5rem; text-align: right; }
+.people .time input:disabled { opacity: 0.65; }
+.people .saved { color: var(--muted); font-size: 0.85rem; text-align: right; }
+.people .field-error { grid-column: 1 / -1; }
+@media (max-width: 700px) {
+  .people li { grid-template-columns: 1fr auto; }
+  .people .time { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Choosing more than one person */
+.combobox-box { position: relative; }
+.chosen { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0 0 var(--space-2); padding: 0; }
+.chosen li { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0.15rem 0.3rem 0.15rem 0.75rem; border-radius: var(--pill); background: var(--glass-hover); border: 1px solid var(--line); }
+.chosen button { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.chosen button:hover { color: var(--danger); background: var(--glass); }
+.combobox-list .tick { display: inline-block; width: 1.6rem; color: var(--accent); }
+/* The list pushes the form down, so it is never cut off inside a pop-up. */
+.combobox-box .combobox-list { position: static; max-height: 200px; }
+
+/* Work days */
+.days { list-style: none; margin: 0; padding: 0; }
+.day { padding: var(--space-3); }
+.day.is-missing { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+.day-head, .day-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.day-head h3 { margin: 0; }
+.day-head h3 span { font-weight: 400; color: var(--muted); margin-left: var(--space-2); }
+.people { list-style: none; margin: var(--space-2) 0; padding: 0; }
+.people li { display: grid; grid-template-columns: minmax(100px, 1fr) auto minmax(120px, auto); align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line-soft); }
+.people .person { overflow-wrap: anywhere; }
+.people .time { display: inline-flex; gap: var(--space-3); }
+.people .time label { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); }
+.people .time input { width: 4.5rem; font: inherit; color: var(--text); background: var(--input); border: 1px solid rgba(255, 255, 255, 0.34); border-radius: var(--radius-small); padding: 0.35rem 0.5rem; text-align: right; }
+.people .time input:disabled { opacity: 0.65; }
+.people .saved { color: var(--muted); font-size: 0.85rem; text-align: right; }
+.people .field-error { grid-column: 1 / -1; }
+@media (max-width: 700px) {
+  .people li { grid-template-columns: 1fr auto; }
+  .people .time { grid-column: 1 / -1; grid-row: 2; }
+}
