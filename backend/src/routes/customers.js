@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Customer, Job, Entry } from '../models.js';
 import { reader, findOr404, HttpError } from '../lib/validate.js';
 import { withTotals } from '../lib/money.js';
+import { allCustomers, customerStats } from '../lib/customerStats.js';
 import { requireOwner } from '../middleware/auth.js';
 
 const router = Router();
@@ -27,6 +28,13 @@ router.post('/', async (req, res) => {
   res.status(201).json(await Customer.create(readCustomer(req.body)));
 });
 
+// Must come before "/:id".
+router.get('/analysis', async (req, res) => {
+  const [customers, jobs] = await Promise.all([Customer.find().sort({ name: 1 }), Job.find()]);
+  const tasks = await withTotals(jobs);
+  res.json(allCustomers(customers, tasks));
+});
+
 router.get('/:id', async (req, res) => {
   const customer = await findOr404(Customer, req.params.id, 'Customer');
   const jobs = await Job.find({ customerId: customer._id }).sort({ taskNo: -1, createdAt: -1 });
@@ -37,7 +45,7 @@ router.get('/:id', async (req, res) => {
       .sort({ date: -1, createdAt: -1 })
       .populate('jobId', 'type details'),
   ]);
-  res.json({ customer, jobs: withMoney, payments });
+  res.json({ customer, jobs: withMoney, payments, stats: customerStats(withMoney) });
 });
 
 router.put('/:id', async (req, res) => {

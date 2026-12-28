@@ -7,6 +7,7 @@ import { PageHeader } from '../../components/Page.jsx';
 import { Loaded, NoResults } from '../../components/States.jsx';
 import Table from '../../components/Table.jsx';
 import useLoad from '../../components/useLoad.js';
+import CustomerOverview from './CustomerOverview.jsx';
 
 export default function Customers() {
   const customers = useLoad('/customers', { keep: true });
@@ -86,6 +87,8 @@ export default function Customers() {
           );
         }}
       </Loaded>
+
+      {customers.data && <CustomerOverview />}
     </>
   );
 }

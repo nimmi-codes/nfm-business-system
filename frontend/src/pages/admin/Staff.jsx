@@ -98,7 +98,7 @@ export default function Staff() {
         )}
       </Loaded>
 
-      <StaffOverview />
+      {staff.data && <StaffOverview />}
     </>
   );
 }

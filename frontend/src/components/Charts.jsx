@@ -3,7 +3,7 @@ import { Empty } from './States.jsx';
 
 // Sideways bars with the value written beside each one.
 // rows: { key, label, value (a number, or null for "no data"), text, muted }
-export function BarList({ title, note, rows, empty = 'Not enough data yet' }) {
+export function BarList({ title, note, rows, empty = 'Not enough data yet', zeroIsData = false }) {
   const max = Math.max(0, ...rows.map((r) => r.value ?? 0));
   return (
     <figure className="glass glass-dark card chart">
@@ -11,7 +11,7 @@ export function BarList({ title, note, rows, empty = 'Not enough data yet' }) {
         <h3>{title}</h3>
         {note && <p>{note}</p>}
       </figcaption>
-      {max === 0 ? (
+      {(zeroIsData ? rows.length === 0 : max === 0) ? (
         <p className="chart-empty">{empty}</p>
       ) : (
         <ul className="barlist">

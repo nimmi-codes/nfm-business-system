@@ -9,6 +9,7 @@ import { Loaded } from '../../components/States.jsx';
 import Timeline from '../../components/Timeline.jsx';
 import useDelete from '../../components/useDelete.js';
 import useLoad from '../../components/useLoad.js';
+import CustomerFigures from './CustomerFigures.jsx';
 import { rupees, showDate } from '../../format.js';
 
 export default function CustomerPage() {
@@ -21,7 +22,7 @@ export default function CustomerPage() {
 
   return (
     <Loaded load={load}>
-      {({ customer, jobs, payments }) => (
+      {({ customer, jobs, payments, stats }) => (
         <>
           <p className="back">
             <Link to="/admin/customers">← All customers</Link>
@@ -68,6 +69,8 @@ export default function CustomerPage() {
               <dd>{customer.address || '—'}</dd>
             </dl>
           </div>
+
+          <CustomerFigures stats={stats} />
 
           <Section title="Tasks">
             <JobTable jobs={jobs} empty="No tasks yet" showCustomer={false} />

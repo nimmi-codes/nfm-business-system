@@ -365,6 +365,17 @@ test('staff analysis is for owner and office, technical staff only', async () =>
   assert.equal((await call('GET', '/staff/analysis?from=2025-02-01&to=2025-01-01', { token: owner })).status, 400);
 });
 
+test('customer analysis is for owner and office only', async () => {
+  assert.equal((await call('GET', '/customers/analysis', { token: worker })).status, 403);
+  const all = await call('GET', '/customers/analysis', { token: office });
+  assert.equal(all.status, 200);
+  const hotel = all.data.customers.find((c) => c.customerId === ids.customer);
+  assert.equal(hotel.name, 'Sea View Hotel');
+  const one = await call('GET', `/customers/${ids.customer}`, { token: office });
+  assert.equal(one.data.stats.tasks, hotel.tasks);
+  assert.equal(one.data.stats.paidCents, hotel.paidCents);
+});
+
 test('old jobs move to the road without guessing, and a backup can be restored', async () => {
   const { insertedId } = await mongoose.connection.db.collection('jobs').insertOne({
     customerId: new mongoose.Types.ObjectId(ids.customer),
